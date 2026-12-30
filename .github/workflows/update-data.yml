@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 mothue
+
+# Fetches all laws from e-Gov, converts them, and publishes the result as a release named after the day.
+#   laws.nq.gz      every law as N-Quads, to load into any SPARQL database
+#   site-data.tar   data/site/, to run lawgrep without converting
+name: Update law data
+
+on:
+  schedule:
+    - cron: "17 18 * * 0" # Monday 03:17 in Japan
+  workflow_dispatch:
+
+permissions:
+  contents: write # to create the release
+
+concurrency: update-data
+
+env:
+  FORCE_COLOR: "1"
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun test
+      - run: bun run fetch --all
+      # Also reports the peak memory: the machine for private repositories has only 8 GB
+      - run: /usr/bin/time -v bun run convert
+
+      - name: Pack
+        run: |
+          set -o pipefail
+          day=$(TZ=Asia/Tokyo date +%F)
+          echo "day=$day" >> "$GITHUB_ENV"
+          cat > data/NOTICE.txt <<END
+          Japanese laws as RDF, made by lawgrep (https://github.com/mothue/lawgrep) on $day.
+          The parts added by lawgrep are dedicated to the public domain under CC0 1.0.
+          https://creativecommons.org/publicdomain/zero/1.0/
+          Source of the legal data: e-Gov Law Search (Digital Agency), Public Data License 1.0. Processed by lawgrep.
+          出典：e-Gov法令検索（デジタル庁）、公共データ利用規約（第1.0版）。lawgrepが加工して作成。
+          https://laws.e-gov.go.jp/
+          https://www.digital.go.jp/resources/open_data/public_data_license_v1.0
+          END
+          # One gzip stream: some readers stop after the first of several joined together
+          {
+            sed 's/^/# /' data/NOTICE.txt
+            find data/site/laws -name '*.nq.gz' -print0 | sort -z | xargs -0 cat | gunzip
+          } | gzip > laws.nq.gz
+          tar -cf site-data.tar data/NOTICE.txt data/site
+          ls -l laws.nq.gz site-data.tar
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo '- `laws.nq.gz`: every law as N-Quads, one named graph per law. Loads into Oxigraph, Jena and other SPARQL databases.'
+            echo '- `site-data.tar`: the files lawgrep itself reads. Run `tar -xf site-data.tar` in the project folder, then `bun run start`.'
+            echo
+            sed 's/$/  /' data/NOTICE.txt
+          } > notes.md
+          # A second run on the same day replaces the files of the first
+          if gh release view "$day" > /dev/null 2>&1; then
+            gh release upload "$day" laws.nq.gz site-data.tar --clobber
+          else
+            gh release create "$day" laws.nq.gz site-data.tar --target "$GITHUB_SHA" --title "Law data $day" --notes-file notes.md
+          fi
