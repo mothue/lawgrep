@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # SPDX-FileCopyrightText: 2026 mothue
 
-# Fetches all laws from e-Gov, converts them, and publishes the result as a release named after the day.
+# 2 of 3. Converts the laws of the last Update and publishes them as a release named after the day they were fetched.
 #   laws.nq.gz      every law as N-Quads, to load into any SPARQL database
 #   site-data.tar   data/site/, to run lawgrep without converting
-name: Update law data
+name: Generate
 
 on:
-  schedule:
-    - cron: "17 18 * * 0" # Monday 03:17 in Japan
-  workflow_dispatch:
+  workflow_run:
+    workflows: [Update]
+    types: [completed]
+  workflow_dispatch: # after a change to the conversion
 
 permissions:
+  actions: read # to get the laws from Update
   contents: write # to create the release
 
-concurrency: update-data
+concurrency: generate
 
 jobs:
-  update:
+  generate:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
@@ -28,17 +31,24 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run check
       - run: bun test
-      - run: bun run fetch --all
-      # Also reports the peak memory: the machine for private repositories has only 8 GB
+      - name: Get the laws of the last Update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --workflow update.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$run" --name laws-xml
+          tar -xzf laws-xml.tar.gz
+          rm laws-xml.tar.gz
+      # Also reports the peak memory
       - run: /usr/bin/time -v bun run convert
 
       - name: Pack
         run: |
           set -o pipefail
-          day=$(TZ=Asia/Tokyo date +%F)
+          day=$(TZ=Asia/Tokyo date -d "$(jq -r .fetchedAt data/site/manifest.json)" +%F)
           echo "day=$day" >> "$GITHUB_ENV"
           cat > data/NOTICE.txt <<END
-          Japanese laws as RDF, made by lawgrep (https://github.com/mothue/lawgrep) on $day.
+          Japanese laws as RDF, made by lawgrep (https://github.com/mothue/lawgrep) from the laws of $day.
           The parts added by lawgrep are dedicated to the public domain under CC0 1.0.
           https://creativecommons.org/publicdomain/zero/1.0/
           Source of the legal data: e-Gov Law Search (Digital Agency), Public Data License 1.0. Processed by lawgrep.
@@ -64,7 +74,7 @@ jobs:
             echo
             sed 's/$/  /' data/NOTICE.txt
           } > notes.md
-          # A second run on the same day replaces the files of the first
+          # Converting the same laws again replaces the files of the release
           if gh release view "$day" > /dev/null 2>&1; then
             gh release upload "$day" laws.nq.gz site-data.tar --clobber
           else

@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 mothue
+
+# 3 of 3. Builds the site with the data of the latest release and puts it on GitHub Pages.
+name: Publish
+
+on:
+  workflow_run:
+    workflows: [Generate]
+    types: [completed]
+  push:
+    branches: [main]
+    paths: [src/**, scripts/**, queries/**, package.json, bun.lock, tsconfig.json, .github/workflows/publish.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write # deploy-pages proves with it where the site comes from
+
+concurrency: publish
+
+jobs:
+  publish:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.5.0"
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun test
+      - name: Get the data of the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --pattern site-data.tar
+          tar -xf site-data.tar
+          rm site-data.tar
+      - run: bun run build
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v5

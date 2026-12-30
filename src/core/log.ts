@@ -39,14 +39,21 @@ export function log(level: keyof typeof LEVELS, area: Area, text: string, isStro
 
 const FRAMES = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
 const FRAME_MS = 80;
+const PLAIN_MS = 30_000;
 let isSpinning = false;
 
 /** Shows a turning mark until the work is done, with a text that may tell how far it is. The line then goes away, for the one that tells the result. */
-export async function spin<T>(area: Area, text: string | (() => string), work: Promise<T>): Promise<T> {
+export async function spin<T>(area: Area, text: string | (() => string), work: Promise<T>, plainMs = PLAIN_MS): Promise<T> {
   const textNow = () => (typeof text === "string" ? text : text());
   if (!hasColor(process.stdout) || !process.stdout.isTTY) {
-    log("INFO", area, textNow());
-    return work;
+    // Nothing can turn in a plain log, such as on GitHub Actions: now and then, a line tells how far it is
+    let last = textNow();
+    log("INFO", area, last);
+    const timer = setInterval(() => {
+      const now = textNow();
+      if (now !== last) log("INFO", area, (last = now));
+    }, plainMs);
+    return work.finally(() => clearInterval(timer));
   }
   const start = performance.now();
   const draw = () => {

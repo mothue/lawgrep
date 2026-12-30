@@ -41,6 +41,7 @@ export function AboutPage({ manifest, onShown }: { manifest?: Manifest; onShown(
       </Section>
       <Section title="ライセンス">
         <p>lawgrep：© 2026 mothue、GNU Affero General Public License v3.0（法令データを除く）</p>
+        <p>ソースコードと変換済みデータ：<a className={LINK} href="https://github.com/mothue/lawgrep">GitHub</a></p>
         <p>使用ソフトウェア・書体：React、Motion、Tailwind CSS、Oxigraph、Bencho、Noto Sans JP、Noto Sans（<a className={LINK} href="licenses.txt" target="_blank" rel="noreferrer">全文</a>）</p>
       </Section>
     </div>
