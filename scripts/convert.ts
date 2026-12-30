@@ -8,6 +8,7 @@
 //   base.nq.gz        metadata of every law and all links between provisions, for SPARQL
 //   search/, docs/    the keyword index and the texts of the articles it numbers
 //   manifest.json     names of the laws
+// scripts/cards.ts adds cards/, the pictures for link previews.
 import { rename, rm } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { createGzip } from "node:zlib";

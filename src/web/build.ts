@@ -8,7 +8,7 @@ import { versionText } from "../core/version.ts";
 import { DATA, readJson, readManifest } from "../law/store.ts";
 import { DOCS_PER_FILE } from "../law/search/doc.ts";
 import { licensesOf } from "./licenses.ts";
-import { fallbackPage, writePages } from "./share.ts";
+import { DEFAULT_CARD, fallbackPage, withCard, writePages } from "./share.ts";
 
 export const OUT = "dist";
 
@@ -36,10 +36,14 @@ export async function build(withData: boolean) {
   for (const font of ["noto-sans-jp", "noto-sans"]) {
     await cp(`node_modules/@fontsource-variable/${font}/files`, `${OUT}/files`, { recursive: true, filter: (path) => !/italic|-standard-|-wdth-/.test(path) });
   }
-  const html = await Bun.file(`${OUT}/index.html`).text();
+  const plain = await Bun.file(`${OUT}/index.html`).text();
+  // Data that was converted here may have no cards
+  const hasCards = withData && (await Bun.file(`${DATA}/cards/${DEFAULT_CARD}.png`).exists());
+  const html = hasCards ? withCard(plain, DEFAULT_CARD) : plain;
+  await Bun.write(`${OUT}/index.html`, html);
   await Bun.write(`${OUT}/404.html`, fallbackPage(html));
   if (!withData) return;
   await cp(DATA, `${OUT}/data`, { recursive: true });
-  await writePages(OUT, html, manifest, docFiles(manifest.search.docs));
+  await writePages(OUT, plain, manifest, docFiles(manifest.search.docs), hasCards);
 }
 

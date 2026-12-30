@@ -8,6 +8,7 @@
     "start": "bun scripts/start.ts",
     "fetch": "bun scripts/fetch.ts",
     "convert": "bun scripts/convert.ts",
+    "cards": "bun scripts/cards.ts",
     "dev": "bun scripts/dev.ts",
     "build": "bun scripts/build.ts",
     "check": "tsc --noEmit",
@@ -23,6 +24,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "^1.2.1",
     "@types/bun": "^1.5.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

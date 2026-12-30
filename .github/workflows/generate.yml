@@ -41,6 +41,7 @@ jobs:
           rm laws-xml.tar.gz
       # Also reports the peak memory
       - run: /usr/bin/time -v bun run convert
+      - run: bun run cards
 
       - name: Pack
         run: |

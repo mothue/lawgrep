@@ -70,11 +70,17 @@ export function fillIn(html: string, { path, title, description }: SharedPage): 
 /** Without a script: browsers look ahead for files, and would look in the wrong place until it ran */
 export const withBase = (html: string, base: string) => html.replace(/<base [^>]*>/, () => `<base href="${base}">`);
 
+/** The card of the site itself */
+export const DEFAULT_CARD = "lawgrep";
+/** Chats want a whole URL, so this is where the site is published */
+export const withCard = (html: string, name: string) =>
+  html.replace(/<meta name="?twitter:card"?[^>]*>/, () => `<meta name="twitter:card" content="summary_large_image" /><meta property="og:image" content="${BASE}data/cards/${name}.png" />`);
+
 /** For addresses without a page of their own */
 export const fallbackPage = (html: string) => withBase(html, new URL(BASE).pathname);
 
 /** Writes the pages for all laws, and for the articles of acts */
-export async function writePages(out: string, page: string, manifest: Manifest, docFiles: AsyncIterable<Doc[]>) {
+export async function writePages(out: string, page: string, manifest: Manifest, docFiles: AsyncIterable<Doc[]>, hasCards: boolean) {
   // There are 100,000 of them
   const html = page.replace(/<!--.*?-->/gs, "").replace(/\s*\n\s*/g, "\n");
   const firsts = new Map<string, { doc: Doc; order: number }>();
@@ -84,7 +90,8 @@ export async function writePages(out: string, page: string, manifest: Manifest, 
     const folder = dirname(file);
     if (!folders.has(folder)) await mkdir(folder, { recursive: true });
     folders.add(folder);
-    await Bun.write(file, fillIn(html, page));
+    const filled = fillIn(html, page);
+    await Bun.write(file, hasCards ? withCard(filled, page.path.split("/")[1]!) : filled);
   };
   for await (const docs of docFiles) {
     await Promise.all(docs.map(async (doc) => {
