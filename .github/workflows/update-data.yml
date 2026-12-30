@@ -16,9 +16,6 @@ permissions:
 
 concurrency: update-data
 
-env:
-  FORCE_COLOR: "1"
-
 jobs:
   update:
     runs-on: ubuntu-latest
