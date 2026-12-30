@@ -1,0 +1,33 @@
+{
+  "name": "lawgrep",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "start": "bun scripts/start.ts",
+    "fetch": "bun scripts/fetch.ts",
+    "convert": "bun scripts/convert.ts",
+    "dev": "bun scripts/dev.ts",
+    "build": "bun scripts/build.ts",
+    "check": "tsc --noEmit",
+    "clean": "bun scripts/clean.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/noto-sans": "^6.0.1",
+    "@fontsource-variable/noto-sans-jp": "^6.0.1",
+    "@xmldom/xmldom": "^0.9.12",
+    "framer-motion": "^15.0.3",
+    "oxigraph": "^0.5.14",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "bun-plugin-tailwind": "^0.1.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2"
+  }
+}

@@ -1,0 +1,12 @@
+SELECT ?act ?rule ?ref WHERE {
+  ?act :partOf+ <law/415AC0000000057> ;
+       :text ?text ;
+       :sortKey ?actKey .
+  FILTER(CONTAINS(?text, "個人情報保護委員会規則で定める"))
+  ?rule :refersTo ?act ;
+        :partOf+ <law/428M60020000003> ;
+        :sortKey ?ruleKey .
+  ?ref :source ?rule ;
+       :target ?act .
+}
+ORDER BY ?actKey ?ruleKey

@@ -1,0 +1,62 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* SPDX-FileCopyrightText: 2026 mothue */
+
+@import "tailwindcss";
+
+/* The reader can choose, so dark: follows the page and not the device */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --font-sans: system-ui, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  /* Together they have every character of every law: ₁ and ₂ are only in the second one */
+  --font-statute: "Noto Sans JP Variable", "Noto Sans Variable", var(--font-sans);
+
+  /* Starts at once and settles slowly: half way after 13% of the time */
+  --ease-out-quint: linear(0, 0.0845 1.75%, 0.1632 3.5%, 0.2384 5.3%, 0.3099 7.15%, 0.3777 9.05%, 0.44 10.95%, 0.5001 12.95%, 0.555 14.95%, 0.6061 17%, 0.6535 19.1%, 0.6971 21.25%, 0.738 23.5%, 0.7751 25.8%, 0.8085 28.15%, 0.839 30.6%, 0.8665 33.15%, 0.908 37.95%, 0.9406 43.15%, 0.965 48.85%, 0.9822 55.3%, 0.9921 62%, 0.9976 70.1%, 1);
+  --animate-enter: enter 500ms var(--ease-out-quint) backwards;
+  --animate-flash: flash 800ms var(--ease-out-quint);
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      translate: 0 var(--enter-from, 10px);
+    }
+  }
+  @keyframes flash {
+    from {
+      background-color: var(--color-neutral-400);
+    }
+  }
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-neutral-900);
+    color: var(--color-white);
+  }
+  [data-theme="dark"] ::selection {
+    background: var(--color-white);
+    color: var(--color-black);
+  }
+}
+
+/* The search box travels between the middle of the first page and the top of the others */
+::view-transition-group(*) {
+  animation-duration: 500ms;
+  animation-timing-function: var(--ease-out-quint);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 300ms;
+  animation-timing-function: var(--ease-out-quint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --enter-from: 0;
+  }
+}

@@ -1,0 +1,11 @@
+SELECT ?from ?ref WHERE {
+  ?to :partOf* <law/415AC0000000057/art/28/para/1> .
+  ?from :refersTo ?to .
+  OPTIONAL { ?from :sortKey ?key }
+  OPTIONAL {
+    ?ref :source ?from ;
+         :target ?to ;
+         :start ?start .
+  }
+}
+ORDER BY ?key ?from ?start

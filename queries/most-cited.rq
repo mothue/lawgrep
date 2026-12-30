@@ -1,0 +1,6 @@
+SELECT ?to (COUNT(DISTINCT ?from) AS ?count) WHERE {
+  ?from :refersTo ?to .
+}
+GROUP BY ?to
+ORDER BY DESC(?count) ?to
+LIMIT 50

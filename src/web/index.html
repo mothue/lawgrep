@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-FileCopyrightText: 2026 mothue -->
+<html lang="ja" class="scheme-light bg-white text-neutral-900 dark:scheme-dark dark:bg-neutral-900 dark:text-neutral-200">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Before the first paint, so that the other theme never flashes. theme.tsx takes over from here. -->
+    <script>
+      document.documentElement.dataset.theme =
+        localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    </script>
+    <title>lawgrep</title>
+    <meta name="description" content="日本の法令の条文と、条文どうしの参照関係を調べる" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./app.tsx"></script>
+  </head>
+  <body>
+    <div id="app"></div>
+  </body>
+</html>

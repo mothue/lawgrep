@@ -1,0 +1,9 @@
+SELECT ?law ?title (COUNT(*) AS ?count) WHERE {
+  ?from :partOf+ <law/415AC0000000057> ;
+        :refersTo ?to .
+  BIND(IRI(REPLACE(STR(?to), "(/law/[^/]+)/.*", "$1")) AS ?law)
+  FILTER(?law != <law/415AC0000000057>)
+  OPTIONAL { ?law :title ?title }
+}
+GROUP BY ?law ?title
+ORDER BY DESC(?count) ?law

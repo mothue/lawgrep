@@ -1,0 +1,8 @@
+SELECT ?article ?title ?caption WHERE {
+  ?article a :Article ;
+           :partOf+ <law/415AC0000000057/chapter/4> ;
+           :title ?title ;
+           :sortKey ?key .
+  OPTIONAL { ?article :caption ?caption }
+}
+ORDER BY ?key

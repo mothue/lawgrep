@@ -1,0 +1,7 @@
+SELECT ?provision ?text WHERE {
+  ?provision :partOf+ <law/415AC0000000057> ;
+             :text ?text ;
+             :sortKey ?key .
+  FILTER(CONTAINS(?text, "外国"))
+}
+ORDER BY ?key

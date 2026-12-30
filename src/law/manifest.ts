@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-FileCopyrightText: 2026 mothue
+
+import type { SearchMeta } from "./search/index.ts";
+
+/** data/site/manifest.json: what is known of every law without opening it */
+export interface Manifest {
+  /** When the oldest of the laws was downloaded from e-Gov */
+  fetchedAt: string;
+  /** Laws whose full text is loaded at the start */
+  preload: string[];
+  laws: Record<string, { short: string; names: string[]; /** Names it had before */ former?: string[]; num: string; promulgated: string; /** As e-Gov has it: Act, or Act,CabinetOrder when it is both */ type: string; size: number }>;
+  /** Titles of laws we link to but do not hold */
+  cited: Record<string, string>;
+  search: SearchMeta;
+}
