@@ -43,9 +43,26 @@ jobs:
           gh release download --pattern site-data.tar
           tar -xf site-data.tar
           rm site-data.tar
-      - run: bun run build
+      # A push can need files that the released data does not have yet. The site stays as it is until Generate has made them.
+      - id: data
+        name: Check that the data fits this version
+        run: |
+          needed=$(bun -e 'import { FORMAT } from "./src/law/manifest.ts"; console.log(FORMAT)')
+          found=$(jq -r '.format // 1' data/site/manifest.json)
+          if [ "$needed" = "$found" ]; then
+            echo "fits=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "::notice::Waiting for data: this version needs format $needed, the latest release has $found. Run Generate, and the site follows by itself."
+          else
+            echo "::error::The latest release has data of format $found, but this version needs $needed. Run Generate."
+            exit 1
+          fi
+      - if: steps.data.outputs.fits == 'true'
+        run: bun run build
       - uses: actions/upload-pages-artifact@v5
+        if: steps.data.outputs.fits == 'true'
         with:
           path: dist
       - id: deploy
+        if: steps.data.outputs.fits == 'true'
         uses: actions/deploy-pages@v5
