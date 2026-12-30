@@ -6,6 +6,7 @@ import { log } from "../core/log.ts";
 import { cached } from "../law/cache.ts";
 import { DATA } from "../law/store.ts";
 import { OUT } from "./build.ts";
+import { withBase } from "./share.ts";
 
 const DEFAULT_PORT = 3000;
 
@@ -45,7 +46,9 @@ export function serve(port: number, onOpen?: () => Promise<void>) {
       const start = performance.now();
       // Left encoded: a decoded %2F could lead out of the folder, and control characters would reach the terminal
       const path = new URL(req.url).pathname;
-      if (path === "/") await onOpen?.();
+      // The app works out by itself what such an address shows, so one page does for all
+      const page = path === "/" ? "/index.html" : path.startsWith("/law/") ? "/index.html" : undefined;
+      if (page) await onOpen?.();
       const isCached = path.startsWith("/cache/");
       const isData = isCached || path.startsWith("/data/");
       let status = 200;
@@ -55,7 +58,7 @@ export function serve(port: number, onOpen?: () => Promise<void>) {
             status = 502; // e-Gov cannot be reached
             return undefined;
           })
-        : Bun.file(isData ? path.replace("/data", DATA) : `${OUT}${path === "/" ? "/index.html" : path}`);
+        : Bun.file(isData ? path.replace("/data", DATA) : `${OUT}${page ?? path}`);
       if (status === 200 && !(await file?.exists())) status = 404;
       const client = server.requestIP(req)?.address ?? "-";
       const record = (bytes: number) => {
@@ -67,6 +70,7 @@ export function serve(port: number, onOpen?: () => Promise<void>) {
       }
       if (!isData || req.method === "HEAD") {
         record(0);
+        if (page) return new Response(withBase(await file.text(), "/"), { headers: { "Content-Type": "text/html;charset=utf-8" } });
         return new Response(file);
       }
       // Bun sends what a generator gives, but the DOM types do not know

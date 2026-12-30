@@ -13,11 +13,11 @@ import type { Answers, Request } from "./protocol.ts";
 
 /** Texts and keyword search */
 export const reader = new Client();
-/** 参照元 and SPARQL. They need the links of every law, which take seconds to load; reading must not wait for that. */
+/** SPARQL. It needs the links of every law, which take seconds to load; reading must not wait for that. */
 export const graph = new Client();
 /** Regular expressions. A slow one can be stopped without stopping the rest. */
 export const scanner = new Client();
-const clientFor = (type: Request["type"]) => (type === "incoming" || type === "query" ? graph : reader);
+const clientFor = (type: Request["type"]) => (type === "query" ? graph : reader);
 
 export const useProgress = (client: Client) => useSyncExternalStore(client.subscribe, () => client.progress);
 
@@ -81,7 +81,8 @@ export function ViewLink({ view, className = LINK, children, ...rest }: AnchorHT
 }
 /** A line of a list that lights up under the pointer */
 export const ROW = "rounded-xl transition-colors duration-300 ease-out-quint hover:bg-neutral-100 dark:hover:bg-neutral-800";
-const HAS_TEXT = /\/(?:art|para)\//;
+/** Short enough to preview: not a whole law or chapter */
+export const HAS_TEXT = /\/(?:art|para)\//;
 export function IriLink({ iri, children, className = LINK, hasPreview = true, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & {
   iri: string;
   /** Show the text of an article while the pointer is on its link */

@@ -26,10 +26,12 @@ import { ThemeButton } from "./theme.tsx";
 import { IriLink, isPlainClick, LINE, LINK, Loading, MUTED, reader, SiteContext, useProgress } from "./ui.tsx";
 
 // What is shown and the query live in the URL, so a link reproduces the screen
-const readUrl = () => viewOf(location.hash);
+const readUrl = () => viewOf(location.href);
+// Links of the first version, #show=law/…, turn into the address that can be shared
+if (location.hash.startsWith("#show=")) history.replaceState(history.state, "", hrefOf(readUrl()));
 /** `from` names the page when a reference in it was followed */
 function writeUrl(view: View & { q?: string }, from?: string) {
-  if (hrefOf(view) === (location.hash || "#")) return;
+  if (hrefOf(view) === hrefOf(readUrl())) return;
   // Remember where the reader was, for the way back
   const back: Back | undefined = from ? { name: from, steps: 1 } : backAfter(readUrl(), view, history.state?.back);
   history.replaceState({ ...history.state, y: scrollY }, "");
@@ -160,7 +162,7 @@ function App() {
   );
   const editor = manifest && (
     <Sparql sparql={sparql} suggestion={view.show ? citedByQuery(view.show) : SAMPLES[0]!.query.trimEnd()}
-      linkTo={(q) => new URL(hrefOf({ ...view, q }), location.href).href} />
+      linkTo={(q) => new URL(hrefOf({ ...view, q }), document.baseURI).href} />
   );
 
   const page = (

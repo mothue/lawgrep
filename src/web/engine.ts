@@ -37,10 +37,6 @@ export interface Provision {
   outgoing: string[];
 }
 /** A place that cites a provision, with the words around each citation when its law is loaded */
-export interface Citation {
-  from: string;
-  snippets: Snippet[];
-}
 export interface Part {
   iri: string;
   depth: number;
@@ -209,26 +205,6 @@ function addRefs(store: Store, root: string, parts: Part[]) {
   for (const r of refs.values()) r.targets.sort(compareIris);
 }
 
-/** Places that cite `iri` or its parts, in document order */
-export function getIncoming(store: Store, iri: string): Citation[] {
-  if (!isSafeIri(iri)) return [];
-  const found = new Map<string, Map<number, Snippet>>();
-  // A law we know only by its links has no :Reference and no text
-  for (const row of select(store,
-    `SELECT DISTINCT ?from ?start ?match ?text { ?to :partOf* <${iri}> . ?from :refersTo ?to .
-      OPTIONAL { ?ref :source ?from ; :target ?to ; :start ?start ; :sourceText ?match . ?from :text ?text } }`,
-  )) {
-    const from = row.get("from")!.value;
-    const snippets = found.get(from) ?? new Map<number, Snippet>();
-    found.set(from, snippets);
-    const start = Number(row.get("start")?.value);
-    if (row.has("text")) snippets.set(start, snippet(from, row.get("text")!.value, start, row.get("match")!.value));
-  }
-  return [...found]
-    .sort(([a], [b]) => compareIris(a, b))
-    .map(([from, s]) => ({ from, snippets: [...s].sort(([a], [b]) => a - b).map(([, v]) => v) }));
-}
-
 function readNode(store: Store, iri: string) {
   const properties: Record<string, string> = {};
   let type = "";
@@ -282,17 +258,6 @@ export function getToc(store: Store, lawId: string): TocEntry[] {
       caption: row.get("caption")?.value,
       ...(row.has("abridged") && { isAbridged: true }),
     }));
-}
-
-/** Laws that cite `iri`, those with the most citations first */
-export function citingLaws(store: Store, iri: string): string[] {
-  if (!isSafeIri(iri)) return [];
-  const counts = new Map<string, number>();
-  for (const row of select(store, `SELECT ?from { ?to :partOf* <${iri}> . ?from :refersTo ?to }`)) {
-    const id = lawIdOf(row.get("from")!.value);
-    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
-  }
-  return [...counts].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 }
 
 const PREVIEW_LENGTH = 240;

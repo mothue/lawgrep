@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // SPDX-FileCopyrightText: 2026 mothue
 
-// Finds references to articles, paragraphs and items in statute text.
+// Finds references to laws, articles, paragraphs and items in statute text.
 // Pure string processing with no Node or DOM dependency, so the browser can reuse it.
 //
 // Policy: a wrong link is worse than a missing one. Anything not certain is returned
@@ -26,6 +26,7 @@ export interface Unit {
 }
 
 export type Kind =
+  | "law" // 〇〇法（平成…法律第…号）, the law as a whole
   | "lawNumber" // 〇〇法（平成…法律第…号）第一条
   | "title" // 民法第一条
   | "alias" // 法第一条, after 以下「法」という
@@ -84,6 +85,7 @@ const APPLIES_MUTATIS_MUTANDIS = new RegExp(
 );
 /** 第五十条施行日, 第五十条改正後〇〇法: names of a date or a version, not references */
 const PART_OF_NAME = /^(?:施行日|改正[前後](?!の)|[新旧])/;
+const PROVISION_NEXT = new RegExp(`^(?:附則)?(?:${ART}|${PARA})`);
 const KANJI_OR_KATAKANA = /[\p{Script=Han}\p{Script=Katakana}ー々]$/u;
 const LAW_NAME_END = /(?:法|法律|令|規則|規程|条例|条約|命令|憲法|協定)$/;
 const OTHER_VERSION = /(?:改正|廃止|施行)(?:前|後)の[^、。（）「」]*$/;
@@ -112,6 +114,7 @@ const toNum = (s: string) => s.match(new RegExp(N, "g"))!.map(parseKanji).join("
 export class LawIndex {
   private byNum = new Map<string, string | null>();
   private byTitle = new Map<string, string | null>();
+  private titles = new Map<string, string>();
   private longest = 0;
 
   constructor(entries: LawEntry[]) {
@@ -121,12 +124,17 @@ export class LawIndex {
     for (const e of entries) {
       put(this.byNum, e.num, e.id);
       put(this.byTitle, e.title, e.id);
+      this.titles.set(e.id, e.title);
       this.longest = Math.max(this.longest, e.title.length);
     }
   }
 
   number(num: string) {
     return this.byNum.get(num) ?? undefined;
+  }
+
+  titleOf(id: string) {
+    return this.titles.get(id);
   }
 
   title(title: string) {
@@ -232,6 +240,9 @@ export class Resolver {
       const g = m.groups!;
       const end = m.index + m[0].length;
       if (g.lawNum) {
+        const whole = quote > 0 ? undefined : this.wholeLaw(text, m.index, end, unit);
+        // Some titles hold an article of their own, which is a reference already
+        if (whole && whole.start >= (refs.at(-1)?.start ?? -1) + (refs.at(-1)?.text.length ?? 0)) refs.push(whole);
         advance(end);
         continue;
       }
@@ -285,6 +296,25 @@ export class Resolver {
     }
     advance(text.length);
     return refs;
+  }
+
+  /**
+   * The law in 〇〇法（平成…号）, when no provision of it follows. The number decides which law it is.
+   * The words are the title with its number, or only the number under a name the law no longer has.
+   */
+  private wholeLaw(text: string, start: number, end: number, unit: Unit): Reference | undefined {
+    if (text[start - 1] !== "（" || !/[）。、]/.test(text[end] ?? "")) return undefined;
+    const id = this.index.number(text.slice(start, end));
+    if (!id || this.lawIri(id) === this.law) return undefined;
+    if (PROVISION_NEXT.test(text.slice(closeAfter(text, end) + 1))) return undefined;
+    const name = text.slice(0, start - 1);
+    const title = this.index.titleOf(id);
+    const isTitled = Boolean(title) && name.endsWith(title!);
+    const from = isTitled ? name.length - title!.length : start;
+    const to = !isTitled ? end : text[end] === "）" ? end + 1 : name.length;
+    const ref: Reference = { text: text.slice(from, to), start: from, kind: "law", targets: [this.lawIri(id)] };
+    if (OTHER_VERSION.test(name) || (isTitled && name[from - 1] === "旧")) ref.dated = ref.otherVersion = true;
+    return ref;
   }
 
   private isOwn(iri: string) {
@@ -549,6 +579,16 @@ function inherit(prev: Resolved, level: "para" | "item", make: (l: Loc) => Loc):
   const last = prev.locs.at(-1)!;
   if (!last[level]) return { reason: "ambiguous" };
   return { ...versionOf(prev), kind: prev.kind, locs: [make(last)] };
+}
+
+/** Where the parenthesis that `from` is in ends */
+function closeAfter(s: string, from: number): number {
+  let depth = 1;
+  for (let i = from; i < s.length; i++) {
+    if (s[i] === "（") depth++;
+    else if (s[i] === "）" && --depth === 0) return i;
+  }
+  return s.length;
 }
 
 function matchingOpen(s: string): number {

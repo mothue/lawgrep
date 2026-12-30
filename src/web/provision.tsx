@@ -13,7 +13,7 @@ import { ancestorsOf, bare, isInAbridgedSuppl, neighboursOf, tocLabel } from "./
 import { Toc } from "./toc.tsx";
 import { Blocks, hasReading, RichText, ShowingContext } from "./layout.tsx";
 import { type Back, hrefOf } from "./address.ts";
-import { Check, CopyButton, isPlainClick, IriLink, LINE, LINK, Loading, MUTED, reader, ROW, useAnswer, useProgress, useSite } from "./ui.tsx";
+import { Check, CopyButton, HAS_TEXT, isPlainClick, IriLink, LINE, LINK, Loading, MUTED, reader, ROW, useAnswer, useProgress, useSite } from "./ui.tsx";
 
 const REASONS: Record<string, string> = {
   same: "「同法」「同条」「同項」などは未解析",
@@ -90,7 +90,7 @@ function SourceLinks({ iri }: { iri: string }) {
       <ButtonLink href={`https://laws.e-gov.go.jp/law/${lawIdOf(iri)}`} target="_blank" rel="noreferrer">e-Govで開く</ButtonLink>
       <HistoryLink law={`${BASE}law/${lawIdOf(iri)}`} />
       {/* The address the page is open at, wherever it is served from */}
-      <CopyButton text={() => new URL(hrefOf({ show: iri }), location.href).href}>URLをコピー</CopyButton>
+      <CopyButton text={() => new URL(hrefOf({ show: iri }), document.baseURI).href}>URLをコピー</CopyButton>
     </p>
   );
 }
@@ -195,10 +195,22 @@ function Outline({ p, toc }: { p: Provision; toc: TocEntry[] }) {
         <h2 className="mb-2 font-semibold">目次</h2>
         <Toc key={p.iri} entries={toc} root={isLaw ? undefined : p.iri} isAllOpen={!isLaw || toc.length <= OPEN_ENTRIES} />
       </section>
+      {isLaw && <LawReferences key={p.iri} iri={p.iri} />}
       <BackButton />
     </div>
     {/* Stands in for the top of the page once that has scrolled away */}
     <aside aria-label="法令情報" className={`transition-[opacity,visibility] duration-300 ease-out-quint xl:block ${SIDE} ${isTopGone ? "" : "invisible opacity-0"}`}><LawFacts p={p} hasName isNarrow /></aside>
+    </div>
+  );
+}
+
+/** Places that name the law as a whole */
+function LawReferences({ iri }: { iri: string }) {
+  const { value, error, isLoading } = useAnswer({ type: "incoming", iri });
+  return (
+    <div className="space-y-2">
+      <References iri={iri} outgoing={[]} incoming={isLoading ? undefined : value} error={isLoading ? undefined : error} />
+      <p className={`text-sm ${MUTED}`}>法令番号付きで法令名だけを挙げた箇所が対象。条を指定した参照は各条に表示</p>
     </div>
   );
 }
@@ -365,7 +377,7 @@ function useSetting(name: string): [boolean, (isOn: boolean) => void] {
 function Reference({ r, text }: { r: InlineRef; text: ReactNode }) {
   if (r.targets.length) {
     return (
-      <IriLink iri={r.targets[0]!} data-references data-targets={r.targets.join(" ")} data-dated={r.dated}
+      <IriLink iri={r.targets[0]!} data-references data-targets={HAS_TEXT.test(r.targets[0]!) ? r.targets.join(" ") : undefined} data-dated={r.dated}
         className={`font-medium text-black underline decoration-neutral-400 underline-offset-4 transition-colors hover:decoration-current dark:text-white dark:decoration-neutral-500 dark:hover:decoration-current ${r.dated ? "decoration-dashed" : ""}`}>
         {text}
       </IriLink>

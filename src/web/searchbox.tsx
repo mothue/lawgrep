@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 mothue
 
 // The search box, with suggestions while the reader types
-import { type ReactNode, type RefObject, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { type ReactNode, type RefObject, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { Hit } from "../law/search/doc.ts";
 import { isRegex, parseQuery, toggleRegex } from "../law/search/query.ts";
 import { BASE } from "../law/vocab.ts";
@@ -31,6 +31,8 @@ const LAWS = 4;
 const HITS = 4;
 /** Long enough to skip the letters of a word being typed */
 const DELAY_MS = 120;
+/** A finger that moves farther than this does not mean to choose */
+const TAP_DISTANCE = 10;
 
 interface Suggestion {
   view: View;
@@ -57,6 +59,7 @@ export function SearchBox({ detail, input, hint, typed, setTyped, filter, manife
   const [isOpen, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [isFocused, setFocused] = useState(false);
+  const touch = useRef<{ clientX: number; clientY: number }>(undefined);
   const { isTyping, onType } = useTyping();
   const found = useSuggestions(useDeferredValue(typed), isOpen, lawNames, manifest, currentLaw, filter);
   const isShown = isOpen && found.length > 0;
@@ -134,8 +137,16 @@ export function SearchBox({ detail, input, hint, typed, setTyped, filter, manife
         {found.map((s, i) => (
           <li key={s.kind + s.text} id={`suggestion-${i}`} role="option" aria-selected={i === active}
             className={`flex cursor-pointer items-baseline gap-3 rounded-full px-4 py-2 transition-colors duration-100 ${i === active ? "bg-neutral-200 dark:bg-neutral-600" : ""}`}
-            onPointerMove={() => i !== active && setActive(i)}
-            onPointerDown={(e) => e.preventDefault()}
+            onPointerMove={(e) => e.pointerType !== "touch" && i !== active && setActive(i)}
+            onPointerDown={(e) => e.pointerType !== "touch" && e.preventDefault()}
+            // Safari on a phone takes the focus from the box before it sends a click, and the list is gone by then
+            onTouchStart={(e) => void (touch.current = e.touches[0])}
+            onTouchEnd={(e) => {
+              const [from, to] = [touch.current, e.changedTouches[0]];
+              if (!from || !to || Math.hypot(to.clientX - from.clientX, to.clientY - from.clientY) > TAP_DISTANCE) return;
+              e.preventDefault();
+              choose(s);
+            }}
             onClick={() => choose(s)}>
             <span className={`w-8 shrink-0 text-xs ${MUTED}`}>{s.kind}</span>
             <span className="min-w-0 truncate"><span className="font-medium">{s.text}</span>{s.note && <span className={`ml-2 ${MUTED}`}>{s.note}</span>}</span>

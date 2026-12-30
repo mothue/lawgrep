@@ -4,6 +4,8 @@
 <html lang="ja" class="scheme-light bg-white text-neutral-900 dark:scheme-dark dark:bg-neutral-900 dark:text-neutral-200">
   <head>
     <meta charset="utf-8" />
+    <!-- Fixes where the site begins: the address changes as one reads, and files are looked up from here. share.ts fills this and the next ones in for each law. -->
+    <base href="./" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <!-- Before the first paint, so that the other theme never flashes. theme.tsx takes over from here. -->
@@ -12,7 +14,10 @@
         localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     </script>
     <title>lawgrep</title>
-    <meta name="description" content="日本の法令の条文と、条文どうしの参照関係を調べる" />
+    <meta property="og:title" content="lawgrep" />
+    <meta name="description" property="og:description" content="日本の法令の条文と、条文どうしの参照関係を調べる" />
+    <meta property="og:site_name" content="lawgrep" />
+    <meta name="twitter:card" content="summary" />
     <link rel="stylesheet" href="./style.css" />
     <script type="module" src="./app.tsx"></script>
   </head>

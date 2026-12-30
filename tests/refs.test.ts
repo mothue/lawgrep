@@ -54,6 +54,12 @@ test.each<[string, string[]]>([
   ["会社法第十六条若しくは附則第二十二条", ["company/art/16", "company/suppl/original/art/22"]],
   ["会社法附則第二条", ["company/suppl/original/art/2"]],
   ["附則第二条", ["own/suppl/original/art/2"]],
+  // a law as a whole
+  ["民法（明治二十九年法律第八十九号）及び会社法（平成十七年法律第八十六号。以下「会社法」という。）による", ["civil", "company"]],
+  ["旧名（平成十七年法律第八十六号）その他", ["company"]],
+  ["民法（明治二十九年法律第八十九号）附則第二条", ["civil/suppl/original/art/2"]],
+  ["未知（昭和元年法律第一号）その他", []],
+  ["「民法（明治二十九年法律第八十九号）」とあるのは", []],
   // must not be linked
   ["旧会社法第二条", ["unknownLaw"]],
   ["行政機関の保有する個人情報の保護に関する法律第二条", ["unknownLaw"]],
@@ -70,6 +76,18 @@ test.each<[string, string[]]>([
   ["様式第一号及び平成十七年法律第八十六号", []],
   ["第二号施行日", []],
 ])("%s", (text, expected) => expect(refs(text)).toEqual(expected));
+
+test("a reference to a whole law covers its name and number", () => {
+  const found = (text: string) => new Resolver(LAW, (id) => `law/${id}`, index, nodes).resolve({ iri: "", scope: LAW, text })
+    .map(({ text: words, start, kind, otherVersion }) => {
+      expect(text.slice(start, start + words.length)).toBe(words);
+      return [words, kind, otherVersion];
+    });
+  expect(found("及び民法（明治二十九年法律第八十九号）の")).toEqual([["民法（明治二十九年法律第八十九号）", "law", undefined]]);
+  expect(found("会社法（平成十七年法律第八十六号。以下「法」という。）の")).toEqual([["会社法", "law", undefined]]);
+  expect(found("旧名（平成十七年法律第八十六号）の")).toEqual([["平成十七年法律第八十六号", "law", undefined]]);
+  expect(found("改正前の民法（明治二十九年法律第八十九号）の")).toEqual([["民法（明治二十九年法律第八十九号）", "law", true]]);
+});
 
 test("an alias works only after its definition, and not as the end of another word", () => {
   const define = "個人情報の保護に関する法律（以下「法」という。）";

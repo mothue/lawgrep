@@ -1,5 +1,6 @@
 SELECT ?to (COUNT(DISTINCT ?from) AS ?count) WHERE {
   ?from :refersTo ?to .
+  FILTER(REGEX(STR(?to), "/law/[^/]+/"))
 }
 GROUP BY ?to
 ORDER BY DESC(?count) ?to

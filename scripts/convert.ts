@@ -4,7 +4,8 @@
 // Converts data/xml/*.xml to data/site/, the files the web page reads, and reports how many
 // references resolved.
 //   laws/<ID>.nq.gz   one law in full, as N-Quads
-//   base.nq.gz        metadata of every law and all links between provisions
+//   cited/<ID>.gz     the places that cite one law
+//   base.nq.gz        metadata of every law and all links between provisions, for SPARQL
 //   search/, docs/    the keyword index and the texts of the articles it numbers
 //   manifest.json     names of the laws
 import { rename, rm } from "node:fs/promises";
@@ -19,7 +20,7 @@ import { buildShards } from "../src/law/search/index.ts";
 import { DATA } from "../src/law/store.ts";
 import { BASE } from "../src/law/vocab.ts";
 import { articleOf } from "../src/law/label.ts";
-import type { Manifest } from "../src/law/manifest.ts";
+import { FORMAT, type Manifest } from "../src/law/manifest.ts";
 
 /** With this few laws the page can simply load them all */
 const PRELOAD_LIMIT = 10;
@@ -38,6 +39,7 @@ let done = 0;
 const laws = await spin("scripts::convert", () => `Converting... ${done} of ${files.length} laws`, convertAll());
 const lawOf = (iri: string) => iri.slice(BASE.length).split("/")[1]!;
 await writeBase();
+await writeCited();
 await writeSearch();
 await writeManifest(); // last: the page builds only when it is there
 report();
@@ -83,6 +85,16 @@ async function writeBase() {
   await written;
 }
 
+async function writeCited() {
+  const byLaw = new Map<string, Uint8Array[]>(laws.map((l) => [l.id, []]));
+  for (const l of laws) for (const [to, rows] of l.citations) byLaw.get(to)?.push(rows);
+  const decoder = new TextDecoder();
+  for (const [id, parts] of byLaw) {
+    const rows = parts.map((p) => decoder.decode(Bun.inflateSync(new Uint8Array(p))).slice(1, -1));
+    await Bun.write(`${DATA}/cited/${id}.gz`, Bun.gzipSync(`[${rows.join(",")}]`));
+  }
+}
+
 async function writeSearch() {
   const citations = new Map<string, number>();
   for (const iri of laws.flatMap((l) => l.cited)) {
@@ -112,6 +124,7 @@ async function writeManifest() {
   const held = new Set(laws.map((l) => l.id));
   const cited = new Set(laws.flatMap((l) => l.targets.map(lawOf)).filter((id) => !held.has(id)));
   const manifest: Manifest = {
+    format: FORMAT,
     fetchedAt: new Date(fetchedAt).toISOString(),
     preload: laws.length <= PRELOAD_LIMIT ? [...held] : [],
     laws: Object.fromEntries(laws.map((l) => [l.id, { short: l.abbrevs[0] ?? l.title, names: [l.title, ...l.abbrevs, l.kana].filter(Boolean), former: formerNames[l.id], num: l.num, promulgated: l.promulgated, type: l.type, size: l.size }])),

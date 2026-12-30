@@ -3,8 +3,12 @@
 
 import type { SearchMeta } from "./search/index.ts";
 
+/** Raised when the page needs files that older data does not have */
+export const FORMAT = 2;
+
 /** data/site/manifest.json: what is known of every law without opening it */
 export interface Manifest {
+  format: number;
   /** When the oldest of the laws was downloaded from e-Gov */
   fetchedAt: string;
   /** Laws whose full text is loaded at the start */

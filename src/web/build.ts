@@ -5,13 +5,19 @@
 import { cp, rm } from "node:fs/promises";
 import tailwind from "bun-plugin-tailwind";
 import { versionText } from "../core/version.ts";
-import { DATA, readManifest } from "../law/store.ts";
+import { DATA, readJson, readManifest } from "../law/store.ts";
+import { DOCS_PER_FILE } from "../law/search/doc.ts";
 import { licensesOf } from "./licenses.ts";
+import { fallbackPage, writePages } from "./share.ts";
 
 export const OUT = "dist";
 
+async function* docFiles(count: number) {
+  for (let i = 0; i < count / DOCS_PER_FILE; i++) yield readJson(`docs/${i}.gz`);
+}
+
 export async function build(withData: boolean) {
-  await readManifest(); // without data there is nothing to show
+  const manifest = await readManifest(); // without data there is nothing to show
   await rm(OUT, { recursive: true, force: true });
   const page = await Bun.build({
     entrypoints: ["src/web/index.html"],
@@ -30,6 +36,10 @@ export async function build(withData: boolean) {
   for (const font of ["noto-sans-jp", "noto-sans"]) {
     await cp(`node_modules/@fontsource-variable/${font}/files`, `${OUT}/files`, { recursive: true, filter: (path) => !/italic|-standard-|-wdth-/.test(path) });
   }
-  if (withData) await cp(DATA, `${OUT}/data`, { recursive: true });
+  const html = await Bun.file(`${OUT}/index.html`).text();
+  await Bun.write(`${OUT}/404.html`, fallbackPage(html));
+  if (!withData) return;
+  await cp(DATA, `${OUT}/data`, { recursive: true });
+  await writePages(OUT, html, manifest, docFiles(manifest.search.docs));
 }
 

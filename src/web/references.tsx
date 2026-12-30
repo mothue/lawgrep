@@ -3,8 +3,9 @@
 
 // 参照元 and 参照先: the lists beside an article
 import { type ReactNode, useState } from "react";
-import type { Citation } from "./engine.ts";
+import type { Citation } from "../law/cited.ts";
 import { articleOf, label, labelInArticle, lawIdOf } from "../law/label.ts";
+import { BASE } from "../law/vocab.ts";
 import { groupByArticle, sortLaws } from "./statute.ts";
 import { Button, Chevron, Collapse } from "./motion.tsx";
 import { IriLink, LINE, LINK, Loading, MUTED, ROW, SnippetText, useSite } from "./ui.tsx";
@@ -49,19 +50,19 @@ const Title = ({ count, children }: { count?: number; children: ReactNode }) => 
 );
 
 function LawList<T>({ iri, items: all, iriOf, detail }: { iri: string; items: T[]; iriOf(item: T): string; detail(item: T): ReactNode }) {
-  const { lawName, nameOf, namesOf } = useSite();
+  const { lawName, namesOf } = useSite();
   const [isAll, setAll] = useState(false);
   const laws = sortLaws(groupByArticle(all, iriOf), lawIdOf(iri)!, namesOf);
   return (
     <>
       {laws.slice(0, isAll ? undefined : FIRST_LAWS).map(({ lawId, articles, closeness }) => (
-        <LawGroup key={lawId} name={closeness === 0 ? "この法令" : (lawName(lawId) ?? lawId)} count={articles.length} isOpenAtFirst={laws.length <= OPEN_LAWS || closeness < 2}>
+        <LawGroup key={lawId} name={closeness === 0 ? "この法令" : (lawName(lawId) ?? lawId)} count={articles.filter((a) => a.article !== `${BASE}law/${lawId}` || !a.items.some((i) => iriOf(i) === a.article)).length} isOpenAtFirst={laws.length <= OPEN_LAWS || closeness < 2}>
           <ul className="space-y-3 pt-1 pl-6">
             {articles.map(({ article, items }) => (
               <li key={article}>
                 {/* Some laws have no articles; their paragraphs are enough then */}
                 {(label(article, () => "").trim() || items.some((i) => iriOf(i) === article)) && (
-                  <IriLink iri={article}>{label(article, () => "").trim() || nameOf(article)}</IriLink>
+                  <IriLink iri={article}>{label(article, () => "").trim() || "法令全体"}</IriLink>
                 )}
                 <div>{items.map(detail)}</div>
               </li>
@@ -82,7 +83,7 @@ function LawGroup({ name, count, isOpenAtFirst, children }: { name: string; coun
     <div className={`animate-enter border-t py-2 ${LINE}`}>
       <button type="button" aria-expanded={isOpen} className={`${ROW} flex w-full cursor-pointer py-1 text-left`} onClick={() => setOpen(!isOpen)}>
         <Chevron isOpen={isOpen} className="mt-0.5" />
-        <span><span className="font-medium">{name}</span><span className={`ml-2 ${MUTED}`}>{count}条</span></span>
+        <span><span className="font-medium">{name}</span><span className={`ml-2 ${MUTED}`}>{count > 0 && `${count}条`}</span></span>
       </button>
       <Collapse isOpen={isOpen}>{children}</Collapse>
     </div>

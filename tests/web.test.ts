@@ -7,8 +7,9 @@ import { convertLaw } from "../src/law/convert.ts";
 import { LawIndex } from "../src/law/refs.ts";
 import { type Doc, findInDoc } from "../src/law/search/doc.ts";
 import { BASE } from "../src/law/vocab.ts";
-import { compareIris, getIncoming, getPreview, getProvision, getToc, lawsIn, runQuery } from "../src/web/engine.ts";
-import { dateOf, label } from "../src/law/label.ts";
+import { citationsOf, type CitationRow, incomingOf } from "../src/law/cited.ts";
+import { compareIris, getPreview, getProvision, getToc, lawsIn, runQuery } from "../src/web/engine.ts";
+import { dateOf, label, lawIdOf } from "../src/law/label.ts";
 import { parseQuery } from "../src/law/search/query.ts";
 import { findLaws, locate, parseDate, rankLaws, splitScope, withScope } from "../src/law/locate.ts";
 import { ancestorsOf, groupByArticle, neighboursOf, segmentsOf, sortLaws, treeOf } from "../src/web/statute.ts";
@@ -17,11 +18,15 @@ import lawList from "./fixtures/law-index.json";
 
 const ACT = `${BASE}law/415AC0000000057`;
 const store = new Store();
+const rows: CitationRow[] = [];
+const getIncoming = (iri: string) => incomingOf(rows, iri, compareIris);
 
 beforeAll(async () => {
   const index = new LawIndex(lawList);
   for (const id of ["415AC0000000057", "415CO0000000507", "428M60020000003"]) {
-    for (const q of convertLaw(await Bun.file(`${import.meta.dir}/fixtures/${id}.xml`).text(), index)) store.add(q);
+    const quads = convertLaw(await Bun.file(`${import.meta.dir}/fixtures/${id}.xml`).text(), index);
+    for (const q of quads) store.add(q);
+    rows.push(...(citationsOf(quads).get(lawIdOf(ACT)!) ?? []));
   }
 });
 
@@ -59,7 +64,7 @@ test("opening a paragraph shows the whole article, with the references of that p
   const p = getProvision(store, `${ACT}/art/28/para/1`)!;
   expect(p.root).toBe(`${ACT}/art/28`);
   expect(p.body.map((b) => b.iri.slice(ACT.length))).toEqual(["/art/28", "/art/28/para/1", "/art/28/para/2", "/art/28/para/3"]);
-  const from = getIncoming(store, p.iri).map((i) => i.from.slice(BASE.length));
+  const from = getIncoming(p.iri).map((i) => i.from.slice(BASE.length));
   expect(from.indexOf("law/415AC0000000057/art/28/para/2")).toBeLessThan(from.indexOf("law/415AC0000000057/art/148/para/3"));
   expect(p.outgoing).not.toContain(`${ACT}/art/28/para/1`); // 第2項の「前項」は含まない
 });
@@ -73,7 +78,7 @@ test("positions of references point at their words in the text", () => {
 });
 
 test("incoming references come with the words around them", () => {
-  const incoming = getIncoming(store, `${ACT}/art/28/para/1`);
+  const incoming = getIncoming(`${ACT}/art/28/para/1`);
   const rule = incoming.find((i) => i.from.endsWith("428M60020000003/art/16/para/1"))!;
   expect(rule.snippets[0]).toMatchObject({ before: "法", match: "第二十八条第一項" });
 });
@@ -82,7 +87,7 @@ test("the list of incoming references and the query offered for editing agree", 
   for (const path of ["/art/28/para/1", "/art/27", "/art/2/para/1/item/2"]) {
     const table = runQuery(store, citedByQuery(ACT + path));
     const rows = new Set(table.rows.map((r) => r[0]!.value));
-    expect([...rows].sort()).toEqual(getIncoming(store, ACT + path).map((i) => i.from).sort());
+    expect([...rows].sort()).toEqual(getIncoming(ACT + path).map((i) => i.from).sort());
     expect(table.rows.every((r) => r[1]!.snippet)).toBe(true);
   }
 });
@@ -265,4 +270,11 @@ test("finds laws by number and by date of promulgation", () => {
   expect(locate("1961年12月26日", laws)).toBe("words");
   expect(rankLaws("1961年12月26日", laws)).toEqual(["a1", "b2"]);
   expect(rankLaws("1961年12月27日", laws)).toEqual([]);
+});
+
+test("what cites a law as a whole is kept apart from what cites its articles", () => {
+  const some: CitationRow[] = [["", "law/1/art/2", 5, "", "民法", ""], ["/art/1", "law/1/art/3", 0, "", "第一条", ""], ["/art/10", "law/1/art/4", 0, "", "第十条", ""], ["/art/1/para/2", "law/1/art/10", 0, "", "第一条第二項", ""]];
+  const from = (iri: string) => incomingOf(some, iri, compareIris).map((c) => c.from.slice(`${BASE}law/1`.length));
+  expect(from(`${BASE}law/9`)).toEqual(["/art/2"]);
+  expect(from(`${BASE}law/9/art/1`)).toEqual(["/art/3", "/art/10"]);
 });

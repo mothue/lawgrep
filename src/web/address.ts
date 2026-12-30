@@ -30,12 +30,18 @@ export function backAfter(from: View, to: View, back?: Back): Back | undefined {
 
 export const isFirstPage = (view: View) => !view.show && !view.words && !view.filter && !view.about;
 
-/** The address of a view, kept after the # so that any static server will do */
+/** Laws and the articles of their main provision have an address of their own; what is below those comes after the # */
+const PLACE = /^(law\/\w+(?:\/art\/[\w~-]+)?)(?:\/(.+))?$/;
+
+/** The address of a view, from where the site begins */
 export function hrefOf(view: View & { q?: string }) {
   const p = new URLSearchParams();
+  let path = "";
   if (view.show) {
-    // Without what all IRIs begin with: law/129AC0000000089/art/1
-    p.set("show", view.show.startsWith(BASE) ? view.show.slice(BASE.length) : view.show);
+    const [, place, below] = (view.show.startsWith(BASE) && PLACE.exec(view.show.slice(BASE.length))) || [];
+    if (place) path = place;
+    else p.set("show", view.show);
+    if (below) p.set("at", below);
     if (view.history) p.set("history", view.history);
   } else if (view.about) p.set("about", "1");
   else {
@@ -44,19 +50,30 @@ export function hrefOf(view: View & { q?: string }) {
   }
   if (view.q) p.set("q", view.q);
   // A slash may stand as it is after the #
-  return `#${String(p).replaceAll("%2F", "/")}`;
+  const rest = String(p).replaceAll("%2F", "/");
+  return path && !rest ? path : `${path}#${rest}`;
 }
 
-export function viewOf(hash: string): View & { q?: string } {
-  const p = new URLSearchParams(hash.replace(/^#/, ""));
+/** Reads a whole URL, or what hrefOf gives. Also the IRI of any provision, and #show=, the form of the first version. */
+export function viewOf(address: string): View & { q?: string } {
+  const [path = "", ...hash] = address.split("#");
+  const p = new URLSearchParams(hash.join("#"));
   const get = (name: string) => p.get(name) || undefined;
-  const show = get("show");
+  const place = /(?:^|\/)(law\/.+?)\/?$/.exec(path.replace(/\?.*/, ""))?.[1];
+  const show = get("show") ?? (place && [decoded(place), get("at")].filter(Boolean).join("/"));
   return { show: show && !/^https?:/.test(show) ? BASE + show : show, history: get("history"), words: get("s"), filter: readFilter(p), about: p.has("about"), q: get("q") };
+}
+
+function decoded(path: string) {
+  try {
+    return decodeURI(path);
+  } catch {
+    return path;
+  }
 }
 
 /** What an address copied from this site shows, whichever server it was copied from */
 export function viewInUrl(text: string): View | undefined {
-  const hash = /^https?:\/\/\S*?(#\S+)$/.exec(text.trim())?.[1];
-  const view = hash && viewOf(hash);
+  const view = /^https?:\/\/\S+$/.test(text.trim()) && viewOf(text.trim());
   return view && !isFirstPage(view) ? view : undefined;
 }

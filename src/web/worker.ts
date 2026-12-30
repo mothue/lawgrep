@@ -5,13 +5,14 @@
 // and can be stopped by terminating the worker.
 //
 // Data comes in two layers: base.nq.gz has every law's metadata and all links between
-// provisions; laws/<ID>.nq.gz has one law in full and is loaded when it is needed.
+// provisions, which only queries need; laws/<ID>.nq.gz has one law in full and is loaded when it is needed.
 import init, { Store } from "oxigraph/web.js";
 import { clauseOf, type Doc, DOCS_PER_FILE } from "../law/search/doc.ts";
+import { type CitationRow, incomingOf } from "../law/cited.ts";
 import { type Filter, lawsWithin } from "../law/search/filter.ts";
 import { candidatesFor, readPage, type SearchPage, type Source } from "../law/search/page.ts";
 import { parseQuery, type Query } from "../law/search/query.ts";
-import { citingLaws, getIncoming, getPreview, getProvision, getToc, lawsIn, runQuery } from "./engine.ts";
+import { compareIris, getPreview, getProvision, getToc, lawsIn, runQuery } from "./engine.ts";
 import { lawIdOf } from "../law/label.ts";
 import { lawNamesOf, splitScope } from "../law/locate.ts";
 import type { Manifest } from "../law/manifest.ts";
@@ -35,15 +36,40 @@ async function unzipped(path: string) {
   return new Response(res.body!.pipeThrough(new DecompressionStream("gzip")));
 }
 
-const addToStore = (quads: string) => store.load(quads, { format: "application/n-quads" });
+/** Bit by bit: the N-Quads of all links are 345 MB, and those of a tax act 200 MB */
+async function addToStore(path: string) {
+  let rest = "";
+  const add = (quads: string) => store.load(quads, { format: "application/n-quads" });
+  const reader = (await unzipped(path)).body!.pipeThrough(new TextDecoderStream()).getReader();
+  for (let r = await reader.read(); !r.done; r = await reader.read()) {
+    rest += r.value;
+    if (rest.length < 1_000_000) continue;
+    const end = rest.lastIndexOf("\n") + 1;
+    add(rest.slice(0, end));
+    rest = rest.slice(end);
+  }
+  add(rest);
+}
+
+/** Zipped size of the laws to keep at hand. Phones close a page that takes too much memory. */
+const KEPT_BYTES = 1_500_000;
+function makeRoom(wanted: string[]) {
+  const sizeOf = (ids: Iterable<string>) => [...ids].reduce((n, id) => n + manifest.laws[id]!.size, 0);
+  // Queries may be about any of what is loaded
+  if (gotLinks || !loaded.size || sizeOf(loaded) + sizeOf(wanted) <= KEPT_BYTES) return;
+  (store as Store & { free(): void }).free(); // its types leave this out
+  store = new Store();
+  loaded.clear();
+}
 
 async function loadLaws(ids: Iterable<string>) {
   const wanted = [...new Set(ids)].filter((id) => manifest.laws[id] && !loaded.has(id));
   if (!wanted.length) return;
+  makeRoom(wanted);
   const name = manifest.laws[wanted[0]!]!.short;
   post({ type: "progress", text: `${name}${wanted.length > 1 ? `など${wanted.length}法令` : ""}を読み込み中…` });
   await Promise.all(wanted.map(async (id) => {
-    addToStore(await (await unzipped(`data/laws/${id}.nq.gz`)).text());
+    await addToStore(`data/laws/${id}.nq.gz`);
     loaded.add(id);
   }));
 }
@@ -55,25 +81,20 @@ const gotManifest = get("data/manifest.json").then(async (r) => void (manifest =
 let gotEngine: Promise<void> | undefined;
 const engine = () => (gotEngine ??= init({ module_or_path: at("oxigraph.wasm") }).then(() => void (store = new Store())));
 
-// Links of every law take seconds to load, and only citations and queries need them
+// Links of every law take seconds to load, and only queries need them
 let gotLinks: Promise<void> | undefined;
 const links = () =>
   (gotLinks ??= (async () => {
     post({ type: "progress", text: "参照関係を読み込み中…" });
-    addToStore(await (await unzipped("data/base.nq.gz")).text());
+    await addToStore("data/base.nq.gz");
     await loadLaws(manifest.preload);
   })());
 
-/** How much of the citing laws to download, to show the words around each citation */
-const CITING_BYTES = 1_500_000;
-function worthLoading(ids: string[]) {
-  let left = CITING_BYTES;
-  return ids.filter((id) => {
-    const size = manifest.laws[id]?.size ?? 0;
-    if (size > left) return false;
-    left -= size;
-    return true;
-  });
+let citations: { id: string; rows: CitationRow[] } | undefined;
+async function incoming(iri: string) {
+  const id = lawIdOf(iri) ?? "";
+  if (citations?.id !== id) citations = { id, rows: await (await unzipped(`data/cited/${id}.gz`)).json() };
+  return incomingOf(citations.rows, iri, compareIris);
 }
 
 const shards = new Map<number, Promise<Uint8Array>>();
@@ -136,6 +157,7 @@ async function answer(req: Request) {
   }
   if (req.type === "sample") return sample();
   if (req.type === "search") return search(req.words, req.filter, req.from);
+  if (req.type === "incoming") return incoming(req.iri);
   await engine();
   if (req.type === "preview" || req.type === "provision") {
     const id = lawIdOf(req.iri);
@@ -147,12 +169,6 @@ async function answer(req: Request) {
     return getToc(store, req.lawId);
   }
   await links();
-  if (req.type === "incoming") {
-    // The law itself says which paragraphs and items belong to the article
-    await loadLaws([lawIdOf(req.iri) ?? ""]);
-    await loadLaws(worthLoading(citingLaws(store, req.iri)));
-    return getIncoming(store, req.iri);
-  }
   await loadLaws(lawsIn(req.query));
   const from = performance.now();
   const table = runQuery(store, req.query);

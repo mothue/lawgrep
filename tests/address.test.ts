@@ -22,16 +22,23 @@ test("views survive the trip to a URL and back", () => {
 
 test("URLs of provisions are short, and the older long form still works", () => {
   const show = "https://mothue.github.io/lawgrep/law/129AC0000000089/art/1";
-  expect(hrefOf({ show })).toBe("#show=law/129AC0000000089/art/1");
+  expect(hrefOf({ show })).toBe("law/129AC0000000089/art/1");
+  expect(viewOf(`http://127.0.0.1:3000/${hrefOf({ show })}`).show).toBe(show);
+  expect(viewOf(show).show).toBe(show);
+  expect(hrefOf({ show: `${show}/para/2`, history: "all" })).toBe("law/129AC0000000089/art/1#at=para/2&history=all");
+  expect(viewOf(hrefOf({ show: `${show}/para/2` })).show).toBe(`${show}/para/2`);
+  expect(viewOf(`${show}/para/2`).show).toBe(`${show}/para/2`);
   expect(viewOf("#show=law/129AC0000000089/art/1").show).toBe(show);
   expect(viewOf(`#show=${encodeURIComponent(show)}`).show).toBe(show);
   const suppl = "https://mothue.github.io/lawgrep/law/1/suppl/令和元年%2F/art/1";
   expect(viewOf(hrefOf({ show: suppl })).show).toBe(suppl);
+  expect(viewOf(encodeURI(suppl)).show).toBe(suppl);
 });
 
 test("a URL pasted into the search box opens its view", () => {
   expect(viewInUrl("http://192.168.0.5:3000/#show=law/1/art/2")?.show).toEndWith("/law/1/art/2");
-  for (const text of ["損害賠償", "http://localhost:3000/", "https://mothue.github.io/lawgrep/law/1"]) expect(viewInUrl(text)).toBeUndefined();
+  expect(viewInUrl("https://laws.e-gov.go.jp/law/507AC0000000053")?.show).toBe("https://mothue.github.io/lawgrep/law/507AC0000000053");
+  for (const text of ["損害賠償", "http://localhost:3000/", "https://mothue.github.io/lawgrep/"]) expect(viewInUrl(text)).toBeUndefined();
 });
 
 test("ignores filters in the URL that make no sense", () => {

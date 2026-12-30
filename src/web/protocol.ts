@@ -4,7 +4,8 @@
 import type { Manifest } from "../law/manifest.ts";
 import type { Filter } from "../law/search/filter.ts";
 import type { SearchPage } from "../law/search/page.ts";
-import type { Citation, Preview, Provision, Table, TocEntry } from "./engine.ts";
+import type { Citation } from "../law/cited.ts";
+import type { Preview, Provision, Table, TocEntry } from "./engine.ts";
 
 export interface Sample {
   lawId: string;

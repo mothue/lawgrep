@@ -4,6 +4,7 @@
 // Converts one law at a time for scripts/convert.ts, which runs several of these in parallel.
 import { basename } from "node:path";
 import { Store } from "oxigraph";
+import { citationsOf } from "./cited.ts";
 import { convertLaw } from "./convert.ts";
 import type { FormerNames } from "./former.ts";
 import { type LawEntry, LawIndex } from "./refs.ts";
@@ -31,8 +32,10 @@ export interface Converted {
   /** Hashes of the IRIs that exist, to find links that lead nowhere */
   nodes: Uint32Array;
   targets: string[];
-  /** Targets of the plain links, repeated as often as cited */
+  /** Provisions the plain links lead to, repeated as often as cited */
   cited: string[];
+  /** By the ID of the cited law: CitationRow[] as deflated JSON, for the same reason as below */
+  citations: [id: string, rows: Uint8Array][];
   /** `text` is a Doc as deflated JSON, to keep the texts of all laws in memory at once */
   docs: { iri: string; pairs: Uint32Array; text: Uint8Array }[];
   /** Bytes of the law's own file */
@@ -63,7 +66,10 @@ async function convert(file: string): Promise<Converted> {
     if (p === "kind" || p === "unresolved") count(`${p} ${object.value}`);
     else if (p === "sourceText") count("references");
     else if (p === "target") targets.add(object.value);
-    else if (p === "refersTo") cited.push(object.value);
+    else if (p === "refersTo") {
+      // Naming a law says nothing about how much one of its provisions is used
+      if (object.value.includes("/", `${BASE}law/`.length)) cited.push(object.value);
+    }
     else if (p === "sortKey") nodes.add(s);
     // The 附則 of amending laws are left out: they are long, and rarely what one looks for
     else if ((p === "text" || p === "extraText" || p === "caption") && !/\/suppl\/(?!original)/.test(s)) {
@@ -95,6 +101,7 @@ async function convert(file: string): Promise<Converted> {
     nodes: Uint32Array.from(nodes, hashIri),
     targets: [...targets],
     cited,
+    citations: [...citationsOf(quads)].map(([to, rows]) => [to, Bun.deflateSync(new TextEncoder().encode(JSON.stringify(rows)))]),
     docs: [...docs].map(([iri, doc]) => ({
       iri,
       pairs: pairsOf([doc.caption ?? "", ...doc.parts.map(([, text]) => text)]),

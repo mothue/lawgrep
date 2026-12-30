@@ -56,13 +56,13 @@ export function HistoryPage({ iri, revision, onShown }: { iri: string; revision?
           <IriLink iri={law} />
           {revision && <><span aria-hidden className={MUTED}>›</span><ViewLink view={{ show: law, history: "all" }}>改正履歴</ViewLink></>}
         </nav>
-        <h1 className="text-2xl font-semibold text-balance">{revision ? "改正による変更" : `${nameOf(law)}の改正履歴`}</h1>
+        <h1 className="text-2xl font-semibold text-balance">{revisions?.[at] ? whenOf(revisions[at]) : `${nameOf(law)}の改正履歴`}</h1>
       </div>
       {error ? <p role="alert" className="font-semibold">{error}</p>
         : !revisions ? <p role="status" className={MUTED}><Loading>改正履歴を読み込み中…</Loading></p>
         : !revision ? <Versions law={law} revisions={revisions} />
         : at < 0 ? <p className={MUTED}>該当する版なし</p>
-        : <Amendment revision={revisions[at]!} previous={revisions[at + 1]} />}
+        : <Amendment law={law} revision={revisions[at]!} previous={revisions[at + 1]} />}
     </div>
   );
 }
@@ -70,7 +70,6 @@ export function HistoryPage({ iri, revision, onShown }: { iri: string; revision?
 function Versions({ law, revisions }: { law: string; revisions: Revision[] }) {
   return (
     <>
-      <p className={`text-sm ${MUTED}`}>各版と直前の版との差分を表示。対象はe-Govに収録されている版のみ</p>
       {GROUPS.map(({ title, has }) => {
         const some = revisions.filter(has);
         return some.length > 0 && (
@@ -88,14 +87,22 @@ function Versions({ law, revisions }: { law: string; revisions: Revision[] }) {
   );
 }
 
-function Summary({ revision: r }: { revision: Revision }) {
-  const isPlanned = r.current_revision_status === "UnEnforced";
+const whenOf = ({ amendment_enforcement_date: day, current_revision_status: status }: Revision) =>
+  day ? `${dateOf(day)}${status === "UnEnforced" ? "施行予定" : "施行"}` : "施行日未定";
+
+function Summary({ revision }: { revision: Revision }) {
   return (
     <>
-      <span className="block font-medium tabular-nums">
-        {r.amendment_enforcement_date ? `${dateOf(r.amendment_enforcement_date)}${isPlanned ? "施行予定" : "施行"}` : "施行日未定"}
-      </span>
-      {isPlanned && r.amendment_enforcement_comment && <span className={`block text-sm ${MUTED}`}>施行日は未確定：{r.amendment_enforcement_comment}</span>}
+      <span className="block font-medium tabular-nums">{whenOf(revision)}</span>
+      <AmendingLaw revision={revision} />
+    </>
+  );
+}
+
+function AmendingLaw({ revision: r }: { revision: Revision }) {
+  return (
+    <>
+      {r.current_revision_status === "UnEnforced" && r.amendment_enforcement_comment && <span className={`block text-sm ${MUTED}`}>施行日は未確定：{r.amendment_enforcement_comment}</span>}
       <span className="block text-sm">{r.amendment_law_title ?? "制定"}</span>
       <span className={`block text-sm ${MUTED}`}>{[r.amendment_law_num, r.amendment_promulgate_date && `${dateOf(r.amendment_promulgate_date)}公布`].filter(Boolean).join("・")}</span>
     </>
@@ -104,7 +111,7 @@ function Summary({ revision: r }: { revision: Revision }) {
 
 const KIND = { added: "新設", removed: "削除", changed: "変更" };
 
-function Amendment({ revision, previous }: { revision: Revision; previous?: Revision }) {
+function Amendment({ law, revision, previous }: { law: string; revision: Revision; previous?: Revision }) {
   const { value: changes, error } = useLoaded(async () => {
     if (!previous) return undefined;
     const [before, after] = await Promise.all([versionOf(previous.law_revision_id), versionOf(revision.law_revision_id)]);
@@ -112,18 +119,21 @@ function Amendment({ revision, previous }: { revision: Revision; previous?: Revi
   }, revision.law_revision_id);
   return (
     <>
-      <div><Summary revision={revision} /></div>
+      <div className="-mt-4"><AmendingLaw revision={revision} /></div>
       {!previous ? <p className={MUTED}>比較対象なし（e-Gov収録分で最も古い版）</p>
         : error ? <p role="alert" className="font-semibold">{error}</p>
         : !changes ? <p role="status" className={MUTED}><Loading>比較中…</Loading></p>
         : (
-          <>
-            <p id="changes" className={`text-sm ${MUTED}`}>
-              比較対象：{previous.amendment_enforcement_date ? `${dateOf(previous.amendment_enforcement_date)}施行の版` : "直前の版"}・{changes.length ? `変更${changes.length}か所` : "本文の変更なし"}
-              {changes.length > 0 && <span className="ml-3 inline-flex gap-3">{(["-", "+"] as const).map((op) => <span key={op} className={`rounded-full px-3 ${LOOK[op].line}`}><span aria-hidden className={`mr-1.5 font-mono font-bold ${LOOK[op].sign}`}>{LOOK[op].text}</span>{LOOK[op].name}</span>)}</span>}
-            </p>
-            <div>{changes.map((c) => <ChangeItem key={c.iri} change={c} />)}</div>
-          </>
+          <div>
+            {/* What is compared, and the sum of what stands below */}
+            <div id="changes" className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-3 text-sm tabular-nums">
+              <ViewLink view={{ show: law, history: previous.law_revision_id }}>{whenOf(previous)}</ViewLink>
+              <span role="img" aria-label="から" className={MUTED}>→</span>
+              <span>{whenOf(revision)}</span>
+              {changes.length ? <Counts changes={changes} /> : <span className={`ml-auto ${MUTED}`}>本文の変更なし</span>}
+            </div>
+            {changes.map((c) => <ChangeItem key={c.iri} change={c} />)}
+          </div>
         )}
     </>
   );
@@ -140,22 +150,33 @@ const LOOK = {
     word: "bg-green-200 font-semibold underline decoration-1 underline-offset-4 dark:bg-green-900",
   },
 };
+const linesOf = ({ rows }: Change) => rows.map((r) => ("pieces" in r ? linesOfRow(r.pieces) : r));
+
+/** −2 +2, the lines that went and came */
+function Counts({ changes }: { changes: Change[] }) {
+  const lines = changes.flatMap(linesOf).flat();
+  const count = (op: Op) => lines.filter((l) => "op" in l && l.op === op).length;
+  return (
+    <span className="ml-auto flex gap-2 font-mono text-sm font-semibold tabular-nums">
+      {(["-", "+"] as const).map((op) => count(op) > 0 && <span key={op} aria-label={`${LOOK[op].name}${count(op)}`} className={LOOK[op].sign}>{LOOK[op].text}{count(op)}</span>)}
+    </span>
+  );
+}
+
 /** Whole new texts, such as a long 附則, open only when asked */
 const LONG = 600;
 
-function ChangeItem({ change: { iri, title, kind, rows } }: { change: Change }) {
+function ChangeItem({ change }: { change: Change }) {
+  const { iri, title, kind, rows } = change;
   const length = rows.reduce((n, r) => n + ("pieces" in r ? r.pieces.reduce((m, p) => m + p.text.length, 0) : 0), 0);
   const [isOpen, setOpen] = useState(kind === "changed" || length < LONG);
-  const lines = rows.map((r) => ("pieces" in r ? linesOfRow(r.pieces) : r));
-  const count = (op: Op) => lines.flat().filter((l) => "op" in l && l.op === op).length;
+  const lines = linesOf(change);
   return (
     <section className={`border-t py-3 ${LINE}`}>
       <h2>
         <button type="button" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)} className={`-mx-3 flex w-[calc(100%+1.5rem)] cursor-pointer items-center gap-2 px-3 py-1 text-left font-semibold ${ROW}`}>
           <Chevron isOpen={isOpen} />{title}<span className={`text-sm font-normal ${MUTED}`}>{KIND[kind]}</span>
-          <span className="ml-auto flex gap-2 font-mono text-sm tabular-nums">
-            {(["-", "+"] as const).map((op) => count(op) > 0 && <span key={op} aria-label={`${LOOK[op].name}${count(op)}`} className={LOOK[op].sign}>{LOOK[op].text}{count(op)}</span>)}
-          </span>
+          <Counts changes={[change]} />
         </button>
       </h2>
       <Collapse isOpen={isOpen}><div className={`mt-2 overflow-hidden rounded-2xl border font-statute leading-loose ${LINE}`} data-iri={iri}>{lines.map((l, i) => ("skipped" in l ? <Skipped key={i} count={l.skipped} /> : l.map((line, j) => <LineRow key={`${i}-${j}`} line={line} />)))}</div></Collapse>
