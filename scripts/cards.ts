@@ -22,6 +22,8 @@ await spin("scripts::cards", () => `Drawing... ${done} of ${ids.length} cards`, 
     const day = enforced.get(id);
     await save(id, drawCard({ title: short, subtitle: full === short ? undefined : full, facts: [["法令番号", num], ...(day ? [["施行日", dateOf(day)] as [string, string]] : [])] }));
     done++;
+    // The library gives its memory back only when the event loop turns: without this, 25 GB pile up
+    if (done % 50 === 0) await Bun.sleep(0);
   }
 })());
 log("DONE", "scripts::cards", `${DATA}/cards: ${done} cards, ${Math.round(bytes / 1e6)}MB`);

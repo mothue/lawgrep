@@ -69,11 +69,18 @@ function layOut(g: SKRSContext2D, text: string, weight: number, width: number, s
 
 const grey = (shade: number) => `rgb(${shade},${shade},${shade})`;
 
+/** One for all cards: the memory of a new one each time, 1 MB, is not given back soon enough */
+let context: SKRSContext2D | undefined;
+function getContext() {
+  if (context) return context;
+  loadFonts();
+  context = createCanvas(WIDTH, HEIGHT).getContext("2d");
+  context.scale(SCALE, SCALE);
+  return context;
+}
+
 export function drawCard({ title, subtitle, facts }: Card): Uint8Array {
-  if (!families) loadFonts();
-  const canvas = createCanvas(WIDTH, HEIGHT);
-  const g = canvas.getContext("2d");
-  g.scale(SCALE, SCALE);
+  const g = getContext();
   g.fillStyle = grey(PAPER);
   g.fillRect(0, 0, 1200, 600);
   g.textBaseline = "top";
@@ -109,11 +116,11 @@ export function drawCard({ title, subtitle, facts }: Card): Uint8Array {
     g.fillStyle = grey(GREY);
     g.fillText(label, x, FACTS_TOP);
   });
-  return pngOf(g.getImageData(0, 0, WIDTH, HEIGHT).data);
+  return pngOf(g.canvas.data());
 }
 
 /** 16 shades of grey, two pixels to a byte: a quarter of the size that the library makes */
-function pngOf(pixels: Uint8ClampedArray): Uint8Array {
+function pngOf(pixels: Uint8Array): Uint8Array {
   const row = WIDTH / 2 + 1;
   const raw = new Uint8Array(row * HEIGHT);
   const shadeAt = (i: number) => Math.min(SHADES - 1, Math.max(0, Math.round(((pixels[i * 4]! - PAPER) / (INK - PAPER)) * (SHADES - 1))));
