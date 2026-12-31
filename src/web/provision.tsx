@@ -199,7 +199,10 @@ function Outline({ p, toc }: { p: Provision; toc: TocEntry[] }) {
       <BackButton />
     </div>
     {/* Stands in for the top of the page once that has scrolled away */}
-    <aside aria-label="法令情報" className={`transition-[opacity,visibility] duration-300 ease-out-quint xl:block ${SIDE} ${isTopGone ? "" : "invisible opacity-0"}`}><LawFacts p={p} hasName isNarrow /></aside>
+    <aside aria-label="法令情報" className={`transition-[opacity,visibility] duration-300 ease-out-quint xl:block ${SIDE} ${isTopGone ? "" : "invisible opacity-0"}`}>
+      <LawFacts p={p} hasName isNarrow />
+      <div className="mt-5"><SourceLinks iri={p.iri} /></div>
+    </aside>
     </div>
   );
 }
