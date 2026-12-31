@@ -14,7 +14,7 @@ export interface Manifest {
   fetchedAt: string;
   /** Laws whose full text is loaded at the start */
   preload: string[];
-  laws: Record<string, { short: string; names: string[]; /** Names it had before */ former?: string[]; num: string; promulgated: string; /** As e-Gov has it: Act, or Act,CabinetOrder when it is both */ type: string; size: number }>;
+  laws: Record<string, { short: string; names: string[]; /** Names it had before */ former?: string[]; num: string; promulgated: string; /** As e-Gov has it: Act, or Act,CabinetOrder when it is both */ type: string; size: number; /** Letters of its text without the 附則 of amending laws. Older data does not have it. */ letters?: number; /** Articles of its main provision, without the deleted ones */ articles?: number }>;
   /** Titles of laws we link to but do not hold */
   cited: Record<string, string>;
   /** Laws that are not in force, which we do not hold either. Older data does not have them. */

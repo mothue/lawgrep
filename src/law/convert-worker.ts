@@ -40,7 +40,14 @@ export interface Converted {
   docs: { iri: string; pairs: Uint32Array; text: Uint8Array }[];
   /** Bytes of the law's own file */
   size: number;
+  /** Letters of its text, as far as `docs` have it, without captions and spaces */
+  letters: number;
+  /** Articles of the main provision, without the deleted ones */
+  articles: number;
 }
+/** A range of deleted articles is one entry that says 削除 and nothing else */
+export const articlesIn = (docs: Iterable<Doc>) => [...docs].filter((d) => /^law\/\w+\/art\//.test(d.iri) && d.parts.map(([, text]) => text).join("").trim() !== "削除").length;
+
 export const hashIri = (iri: string) => Bun.hash.xxHash32(iri);
 const LAWS = "data/site/laws";
 
@@ -59,6 +66,7 @@ async function convert(file: string): Promise<Converted> {
   const targets = new Set<string>();
   const cited: string[] = [];
   const docs = new Map<string, Doc>();
+  let letters = 0;
   for (const { subject, predicate, object } of quads) {
     const s = subject.value;
     const p = predicate.value.startsWith(NS) ? predicate.value.slice(NS.length) : "";
@@ -78,6 +86,7 @@ async function convert(file: string): Promise<Converted> {
       docs.set(article, doc);
       if (p === "caption" && s === article) doc.caption = object.value;
       else doc.parts.push([s.slice(article.length), object.value]);
+      if (p !== "caption") letters += object.value.replace(/\s/g, "").length;
     }
   }
 
@@ -107,6 +116,8 @@ async function convert(file: string): Promise<Converted> {
       text: Bun.deflateSync(new TextEncoder().encode(JSON.stringify(doc)), { level: 1 }),
     })),
     size: zipped.length,
+    letters,
+    articles: articlesIn(docs.values()),
   };
 }
 

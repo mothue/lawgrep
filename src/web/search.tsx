@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Hit } from "../law/search/doc.ts";
 import type { SearchPage as Page } from "../law/search/page.ts";
-import { type Order, ORDERS, sortLaws } from "../law/search/order.ts";
+import { canSort, lettersIn, type Order, ORDERS, sortLaws } from "../law/search/order.ts";
 import { parseQuery, type Query } from "../law/search/query.ts";
 import { BASE } from "../law/vocab.ts";
 import { Cancelled } from "./client.ts";
@@ -77,8 +77,15 @@ export function SearchPage({ words, filter, order, lawNames, onShown }: { /** Em
     const absent = manifest.absent?.[id];
     if (absent) return STATUSES[absent.status];
     const law = manifest.laws[id];
-    // It stands where the reading of its full name belongs, which the short one does not show
-    if (order === "kana" && law && law.short !== law.names[0]) return law.names[0];
+    if (law?.letters !== undefined && order?.endsWith("Text")) return `${law.letters.toLocaleString()}文字`;
+    if (law?.articles !== undefined && order?.endsWith("Articles")) return `${law.articles.toLocaleString()}条`;
+    // The order goes by the full name, which the short one does not show
+    const full = law && law.short !== law.names[0] ? law.names[0]! : "";
+    if (law && order?.endsWith("Name")) {
+      const count = `${lettersIn(law.names[0]!)}文字`;
+      return full ? `${full}（${count}）` : count;
+    }
+    if (order === "kana" && full) return full;
     if (!words) return law?.num;
     const former = !isRegex && manifest.laws[id] && formerNameFor(words, manifest.laws[id]);
     return former && `旧法令名：${former}`;
@@ -115,7 +122,7 @@ export function SearchPage({ words, filter, order, lawNames, onShown }: { /** Em
             <select id="order" value={order ?? (words ? "" : "new")} onChange={(e) => open({ words, filter, order: (e.target.value || undefined) as Order | undefined })}
               className="cursor-pointer rounded-full border border-neutral-300 bg-white px-3 py-1.5 transition-colors hover:border-neutral-900 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-neutral-400">
               {words && <option value="">おすすめ順</option>}
-              {Object.entries(ORDERS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+              {Object.entries(ORDERS).filter(([key]) => canSort(key as Order, manifest.laws)).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
             </select>
           </label>
         )}

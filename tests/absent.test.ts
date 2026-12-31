@@ -3,9 +3,10 @@
 
 import { expect, test } from "bun:test";
 import { fateOf } from "../src/law/absent.ts";
+import { articlesIn } from "../src/law/convert-worker.ts";
 import { isLawKey, lawNamesOf, locate, nameOfLaw, rankLaws } from "../src/law/locate.ts";
 import type { Manifest } from "../src/law/manifest.ts";
-import { sortArticles, sortLaws } from "../src/law/search/order.ts";
+import { canSort, sortArticles, sortLaws } from "../src/law/search/order.ts";
 import { BASE } from "../src/law/vocab.ts";
 
 const repealed = {
@@ -54,6 +55,19 @@ test("sorts laws by date and by reading, and articles by their laws", () => {
   expect(sortLaws(ids, "new", manifest.laws)).toEqual(["c", "a", "b"]);
   expect(sortLaws(ids, "old", manifest.laws)).toEqual(["b", "a", "c"]);
   expect(sortLaws(ids, "kana", manifest.laws)).toEqual(["a", "c", "b"]);
+  const sized = { a: { ...manifest.laws.a!, letters: 5, articles: 2 }, b: { ...manifest.laws.b!, letters: 900, articles: 1 }, c: { ...manifest.laws.c!, letters: 70, articles: 0 } };
+  expect(sortLaws(ids, "longName", sized)).toEqual(["c", "a", "b"]);
+  expect(sortLaws(ids, "shortName", sized)).toEqual(["a", "b", "c"]);
+  expect(sortLaws(ids, "longText", sized)).toEqual(["b", "c", "a"]);
+  expect(sortLaws(ids, "shortText", sized)).toEqual(["a", "c", "b"]);
+  expect(sortLaws(ids, "manyArticles", sized)).toEqual(["a", "b", "c"]);
+  expect(sortLaws(ids, "fewArticles", sized)).toEqual(["c", "b", "a"]);
+  expect([canSort("longText", sized), canSort("longText", manifest.laws), canSort("longName", manifest.laws)]).toEqual([true, false, true]);
   const byLaw = { a: [0, 5], b: [1, 2], c: [3] };
   expect([...sortArticles(Uint32Array.of(0, 1, 3, 5), ["c", "a", "b"], byLaw, 6)]).toEqual([3, 0, 5, 1]);
+});
+
+test("counts the articles of the main provision that are still there", () => {
+  const doc = (iri: string, text = "この法律は") => ({ iri, parts: [["/para/1", text]] as [string, string][] });
+  expect(articlesIn([doc("law/1/art/1"), doc("law/1/art/2_2"), doc("law/1/art/38-84", "削除"), doc("law/1/suppl/original/art/1"), doc("law/1/AppdxTable/1"), doc("law/1/Preamble/1")])).toBe(2);
 });

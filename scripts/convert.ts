@@ -128,7 +128,7 @@ async function writeManifest() {
     format: FORMAT,
     fetchedAt: new Date(fetchedAt).toISOString(),
     preload: laws.length <= PRELOAD_LIMIT ? [...held] : [],
-    laws: Object.fromEntries(laws.map((l) => [l.id, { short: l.abbrevs[0] ?? l.title, names: [l.title, ...l.abbrevs, l.kana].filter(Boolean), former: formerNames[l.id], num: l.num, promulgated: l.promulgated, type: l.type, size: l.size }])),
+    laws: Object.fromEntries(laws.map((l) => [l.id, { short: l.abbrevs[0] ?? l.title, names: [l.title, ...l.abbrevs, l.kana].filter(Boolean), former: formerNames[l.id], num: l.num, promulgated: l.promulgated, type: l.type, size: l.size, letters: l.letters, articles: l.articles }])),
     cited: Object.fromEntries(lawList.filter((l) => cited.has(l.id)).map((l) => [l.id, l.title])),
     absent: Object.fromEntries(lawList.flatMap((l) => (l.absent && !held.has(l.id) ? [[l.id, l.absent]] : []))),
     search: searchMeta,
