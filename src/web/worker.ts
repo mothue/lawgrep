@@ -22,7 +22,9 @@ const post = (m: Message) => self.postMessage(m);
 const at = (path: string) => new URL(path, self.location.href);
 
 async function get(path: string) {
-  const res = await fetch(at(path));
+  const res = await fetch(at(path)).catch(() => {
+    throw new Error(navigator.onLine ? "通信に失敗" : "オフラインのため表示不可（検索と、開いたことのない法令は通信が必要）");
+  });
   if (!res.ok || !res.body) throw new Error(`${path} の読み込みに失敗 (HTTP ${res.status})`);
   return res;
 }

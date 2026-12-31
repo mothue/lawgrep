@@ -20,6 +20,7 @@ import { citedByQuery, SAMPLES } from "./samples.ts";
 import { SearchPage } from "./search.tsx";
 import { Sparql, useSparql } from "./sparql.tsx";
 import { Button, Collapse, morph } from "./motion.tsx";
+import { register } from "./offline.ts";
 import { PreviewArea } from "./preview.tsx";
 import { SearchForm } from "./searchbox.tsx";
 import { ThemeButton } from "./theme.tsx";
@@ -220,3 +221,4 @@ const scopeOf = (m: Manifest) =>
   `${Object.keys(m.laws).length.toLocaleString()}法令・${dateOf(m.fetchedAt)}取得`;
 
 createRoot(document.getElementById("app")!).render(<App />);
+register();

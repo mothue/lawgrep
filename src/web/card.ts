@@ -119,6 +119,22 @@ export function drawCard({ title, subtitle, facts }: Card): Uint8Array {
   return pngOf(g.canvas.data());
 }
 
+/** The icon on a home screen */
+export function drawIcon(size: number): Uint8Array {
+  getContext();
+  const canvas = createCanvas(size, size);
+  const g = canvas.getContext("2d");
+  g.fillStyle = grey(INK);
+  g.fillRect(0, 0, size, size);
+  g.fillStyle = grey(PAPER);
+  g.font = `700 ${size * 0.58}px ${families}`;
+  g.textAlign = "center";
+  // By what is drawn, as the line of a letter has more room above than below
+  const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = g.measureText("法");
+  g.fillText("法", size / 2, (size + up - down) / 2);
+  return canvas.toBuffer("image/png");
+}
+
 /** 16 shades of grey, two pixels to a byte: a quarter of the size that the library makes */
 function pngOf(pixels: Uint8Array): Uint8Array {
   const row = WIDTH / 2 + 1;

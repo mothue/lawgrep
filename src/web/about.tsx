@@ -33,6 +33,7 @@ export function AboutPage({ manifest, onShown }: { manifest?: Manifest; onShown(
         <ul className="list-disc space-y-1 pl-5">
           {manifest && <li>{Object.keys(manifest.laws).length.toLocaleString()}法令（{dateOf(manifest.fetchedAt)}時点。以後の改正は本文に未反映）</li>}
           <li>改正履歴は、e-Gov法令検索に収録されている版のみ</li>
+          {process.env.REMOTE === "e-gov" && <li>オフラインで表示できるのは、開いたことのある法令のみ。条文の検索には通信が必要</li>}
           <li>「抄」と表示のある附則・法令は、e-Gov法令検索に一部のみ収録</li>
         </ul>
       </Section>

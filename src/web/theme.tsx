@@ -16,10 +16,16 @@ const deviceTheme = (): Theme => (device.matches ? "dark" : "light");
 const root = document.documentElement;
 const current = () => root.dataset.theme as Theme;
 
+/** The bar of the system above an installed app */
+const bar = document.head.appendChild(Object.assign(document.createElement("meta"), { name: "theme-color" }));
+const paintBar = () => void (bar.content = current() === "dark" ? "#171717" : "#ffffff");
+paintBar();
+
 const listeners = new Set<() => void>();
 function apply() {
   const chosen = localStorage.getItem(KEY);
   root.dataset.theme = chosen === "light" || chosen === "dark" ? chosen : deviceTheme();
+  paintBar();
   for (const listener of listeners) listener();
 }
 device.addEventListener("change", apply);
