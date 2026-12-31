@@ -14,13 +14,13 @@ const ids = Object.keys(manifest.laws);
 let done = 0;
 let bytes = 0;
 await spin("scripts::cards", () => `Drawing... ${done} of ${ids.length} cards`, (async () => {
-  const enforced = await enforcedDates();
+  const promulgated = await promulgationDates();
   await save(DEFAULT_CARD, drawCard({ title: "lawgrep", subtitle: "日本の法令の条文と、条文どうしの参照関係を調べる", facts: [["収録", `${ids.length.toLocaleString()}法令`]] }));
   for (const id of ids) {
     const { short, names, num } = manifest.laws[id]!;
     const full = names[0] ?? short;
-    const day = enforced.get(id);
-    await save(id, drawCard({ title: short, subtitle: full === short ? undefined : full, facts: [["法令番号", num], ...(day ? [["施行日", dateOf(day)] as [string, string]] : [])] }));
+    const day = promulgated.get(id);
+    await save(id, drawCard({ title: short, subtitle: full === short ? undefined : full, facts: [["法令番号", num], ...(day ? [["公布日", dateOf(day)] as [string, string]] : [])] }));
     done++;
     // The library gives its memory back only when the event loop turns: without this, 25 GB pile up
     if (done % 50 === 0) await Bun.sleep(0);
@@ -34,9 +34,9 @@ async function save(name: string, png: Uint8Array) {
 }
 
 /** From the metadata of all laws, line by line: as a whole it takes 345 MB */
-async function enforcedDates() {
+async function promulgationDates() {
   const days = new Map<string, string>();
-  const line = new RegExp(`^<${BASE}law/(\\w+)> <${NS}enforced> "([\\d-]+)"`, "gm");
+  const line = new RegExp(`^<${BASE}law/(\\w+)> <${NS}promulgated> "([\\d-]+)"`, "gm");
   let rest = "";
   const text = Bun.file(`${DATA}/base.nq.gz`).stream().pipeThrough(new DecompressionStream("gzip")).pipeThrough(new TextDecoderStream());
   for await (const part of text) {
