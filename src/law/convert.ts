@@ -3,8 +3,8 @@
 
 // Converts one law, as XML from the e-Gov law API v2, to RDF quads. One law is one named graph.
 import { DOMParser, type Element } from "@xmldom/xmldom";
-import { literal, namedNode, quad, type NamedNode, type Quad } from "oxigraph";
 import { type Block, blocksOf, type Mark, textOf } from "./layout.ts";
+import { literal, type NamedNode, namedNode, type Quad, quad } from "./quads.ts";
 import { LawIndex, Resolver, type Unit } from "./refs.ts";
 import { BASE, encodeIri, NS } from "./vocab.ts";
 

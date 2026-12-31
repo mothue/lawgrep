@@ -6,6 +6,7 @@ import { DOMParser, type Element } from "@xmldom/xmldom";
 import { Store } from "oxigraph";
 import { convertLaw } from "../src/law/convert.ts";
 import { textOf } from "../src/law/layout.ts";
+import { nquadsOf } from "../src/law/quads.ts";
 import { LawIndex } from "../src/law/refs.ts";
 import { BASE, NS } from "../src/law/vocab.ts";
 import lawList from "./fixtures/law-index.json";
@@ -19,7 +20,7 @@ const index = new LawIndex(lawList);
 beforeAll(async () => {
   for (const id of IDS) {
     xml[id] = await Bun.file(`${import.meta.dir}/fixtures/${id}.xml`).text();
-    for (const q of convertLaw(xml[id]!, index)) store.add(q);
+    store.load(nquadsOf(convertLaw(xml[id]!, index)).join("\n"), { format: "application/n-quads" });
   }
 });
 

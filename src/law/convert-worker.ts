@@ -3,11 +3,11 @@
 
 // Converts one law at a time for scripts/convert.ts, which runs several of these in parallel.
 import { basename } from "node:path";
-import { Store } from "oxigraph";
 import { citationsOf } from "./cited.ts";
 import { convertLaw } from "./convert.ts";
 import type { FormerNames } from "./former.ts";
 import { type LawEntry, LawIndex } from "./refs.ts";
+import { nquadsOf } from "./quads.ts";
 import type { Doc } from "./search/doc.ts";
 import { pairsOf } from "./search/index.ts";
 import { BASE, NS } from "./vocab.ts";
@@ -81,8 +81,7 @@ async function convert(file: string): Promise<Converted> {
     }
   }
 
-  // Sorted, so that the same input always gives the same output
-  const lines = new Store(quads).dump({ format: "application/n-quads" }).trimEnd().split("\n").sort();
+  const lines = nquadsOf(quads);
   const zipped = Bun.gzipSync(new TextEncoder().encode(`${lines.join("\n")}\n`));
   await Bun.write(`${LAWS}/${id}.nq.gz`, zipped);
   const base = lines.filter((l) => l.startsWith(`<${law}> `) || l.includes(`> <${NS}refersTo> <`));

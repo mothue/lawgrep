@@ -4,6 +4,7 @@
 import { beforeAll, expect, test } from "bun:test";
 import { Store } from "oxigraph";
 import { convertLaw } from "../src/law/convert.ts";
+import { nquadsOf } from "../src/law/quads.ts";
 import { LawIndex } from "../src/law/refs.ts";
 import { type Doc, findInDoc } from "../src/law/search/doc.ts";
 import { BASE } from "../src/law/vocab.ts";
@@ -25,7 +26,7 @@ beforeAll(async () => {
   const index = new LawIndex(lawList);
   for (const id of ["415AC0000000057", "415CO0000000507", "428M60020000003"]) {
     const quads = convertLaw(await Bun.file(`${import.meta.dir}/fixtures/${id}.xml`).text(), index);
-    for (const q of quads) store.add(q);
+    store.load(nquadsOf(quads).join("\n"), { format: "application/n-quads" });
     rows.push(...(citationsOf(quads).get(lawIdOf(ACT)!) ?? []));
   }
 });

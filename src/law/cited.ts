@@ -3,8 +3,8 @@
 
 // The places that cite a law, one small file per cited law. The links of all laws together take
 // 345 MB in memory, more than a phone gives to a page.
-import type { Quad } from "oxigraph";
 import { lawIdOf } from "./label.ts";
+import type { Quad } from "./quads.ts";
 import { type Snippet, snippet } from "./search/doc.ts";
 import { BASE, NS } from "./vocab.ts";
 
