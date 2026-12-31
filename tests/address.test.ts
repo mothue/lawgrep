@@ -10,6 +10,7 @@ test("views survive the trip to a URL and back", () => {
     { words: "損害 賠償", filter: { kinds: ["member", "order"], since: 2000, until: 2010 } },
     { filter: { kinds: ["edict"] } },
     { words: "損害賠償", order: "kana" },
+    { words: "損害賠償", order: "best" },
     { about: true },
     { show: "https://example.com/law/1", history: "all" },
   ];

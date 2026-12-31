@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 mothue
 
 // Narrows a search to laws of some kinds, or of some years
+import { issuersOf } from "../form.ts";
 import type { Manifest } from "../manifest.ts";
 
 /** Acts are split by who put the bill forward: `cabinet` (閣法) or a `member` of the Diet (議法) */
@@ -14,6 +15,8 @@ export interface Filter {
   /** First and last year of promulgation */
   since?: number;
   until?: number;
+  /** Of orders of ministries and rules, only those that one of these issued. Other laws stay if their kind was asked for. */
+  issuers?: string[];
 }
 
 type Law = Manifest["laws"][string];
@@ -32,15 +35,29 @@ export function kindsOf(id: string, { type }: Pick<Law, "type">): Kind[] {
   return kinds;
 }
 
-export const isEmpty = ({ kinds, since, until }: Filter) => !kinds?.length && !since && !until;
+export const isEmpty = ({ kinds, since, until, issuers }: Filter) => !kinds?.length && !since && !until && !issuers?.length;
+
+/** Kinds whose numbers tell who issued them */
+export const hasIssuer = (kind: Kind) => kind === "ministerial" || kind === "rule";
+
+/** Everyone who issued one of the laws, those with the most first */
+export function issuersIn(laws: Manifest["laws"]): string[] {
+  const count = new Map<string, number>();
+  for (const { num } of Object.values(laws)) for (const name of issuersOf(num)) count.set(name, (count.get(name) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+}
 
 /** IDs of the laws that fit. Undefined when all do. */
 export function lawsWithin(filter: Filter | undefined, laws: Manifest["laws"]): Set<string> | undefined {
   if (!filter || isEmpty(filter)) return undefined;
-  const { kinds = [], since = 0, until = Infinity } = filter;
+  const { kinds = [], since = 0, until = Infinity, issuers = [] } = filter;
+  const isIssued = ({ num }: Law) => {
+    const by = issuersOf(num);
+    return by.length ? by.some((name) => issuers.includes(name)) : kinds.length > 0;
+  };
   const fits = (id: string, law: Law) => {
     const year = Number(law.promulgated.slice(0, 4));
-    return year >= since && year <= until && (!kinds.length || kindsOf(id, law).some((k) => kinds.includes(k)));
+    return year >= since && year <= until && (!issuers.length || isIssued(law)) && (!kinds.length || kindsOf(id, law).some((k) => kinds.includes(k)));
   };
   return new Set(Object.entries(laws).flatMap(([id, law]) => (fits(id, law) ? id : [])));
 }
@@ -48,12 +65,16 @@ export function lawsWithin(filter: Filter | undefined, laws: Manifest["laws"]): 
 const NAME: Record<Kind, string> = {
   constitution: "憲法", act: "法律", cabinet: "法律（閣法）", member: "法律（議法）", order: "政令", edict: "勅令", ministerial: "府省令", rule: "規則",
 };
-export function describe({ kinds = [], since, until }: Filter): string {
+export function describe({ kinds = [], since, until, issuers = [] }: Filter): string {
   const years = since || until ? (since === until ? `${since}年公布` : `${since ? `${since}年` : ""}〜${until ? `${until}年` : ""}公布`) : "";
-  return [KINDS.filter((k) => kinds.includes(k)).map((k) => NAME[k]).join("・"), years].filter(Boolean).join("、");
+  const named = (some: readonly Kind[]) => some.map((k) => NAME[k]).join("・");
+  const chosen = KINDS.filter((k) => kinds.includes(k));
+  const issued = issuers.length ? `${issuers.join("・")}の${named(chosen.filter(hasIssuer)) || "府省令・規則"}` : "";
+  return [named(issued ? chosen.filter((k) => !hasIssuer(k)) : chosen), issued, years].filter(Boolean).join("、");
 }
 
-export function writeFilter(p: URLSearchParams, { kinds, since, until }: Filter) {
+export function writeFilter(p: URLSearchParams, { kinds, since, until, issuers }: Filter) {
+  if (issuers?.length) p.set("issuer", issuers.join(","));
   if (kinds?.length) p.set("kind", KINDS.filter((k) => kinds.includes(k)).join(","));
   if (since) p.set("since", String(since));
   if (until) p.set("until", String(until));
@@ -61,6 +82,6 @@ export function writeFilter(p: URLSearchParams, { kinds, since, until }: Filter)
 export function readFilter(p: URLSearchParams): Filter | undefined {
   const asked = p.get("kind")?.split(",") ?? [];
   const yearOf = (name: string) => (/^\d{4}$/.test(p.get(name) ?? "") ? Number(p.get(name)) : undefined);
-  const filter: Filter = { kinds: KINDS.filter((k) => asked.includes(k)), since: yearOf("since"), until: yearOf("until") };
+  const filter: Filter = { kinds: KINDS.filter((k) => asked.includes(k)), since: yearOf("since"), until: yearOf("until"), issuers: p.get("issuer")?.split(",").filter(Boolean) };
   return isEmpty(filter) ? undefined : filter;
 }

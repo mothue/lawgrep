@@ -24,6 +24,8 @@ function scaleTo(el: HTMLElement, to: number, duration: number, easing: string) 
 const PILL = "block rounded-full px-4 py-1.5 transition-colors duration-300 ease-out-quint";
 const LOOK = {
   plain: "border border-neutral-300 bg-white group-enabled:group-hover:border-neutral-900 dark:border-neutral-600 dark:bg-neutral-800 dark:group-enabled:group-hover:border-neutral-400",
+  done: "border border-green-600 bg-green-50 text-green-800 dark:border-green-500 dark:bg-green-950 dark:text-green-300",
+  failed: "border border-red-600 bg-red-50 text-red-800 dark:border-red-500 dark:bg-red-950 dark:text-red-300",
   primary: "border border-transparent bg-black font-medium text-white shadow-lg shadow-black/20 group-enabled:group-hover:bg-neutral-800 dark:bg-white dark:text-black dark:shadow-white/25 dark:group-enabled:group-hover:bg-neutral-200",
 };
 
@@ -46,6 +48,13 @@ export function Button({ look = "plain", className = "", children, ...rest }: Bu
     </button>
   );
 }
+
+export const CloseButton = ({ onClick }: { onClick(): void }) => (
+  <button type="button" aria-label="閉じる" title="閉じる" onClick={onClick}
+    className={`-mr-2 shrink-0 cursor-pointer rounded-full p-2 transition-colors duration-300 ease-out-quint hover:bg-neutral-100 hover:text-black dark:hover:bg-neutral-800 dark:hover:text-white ${MUTED}`}>
+    <svg viewBox="0 0 24 24" aria-hidden className="size-5 fill-none stroke-current stroke-2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
+  </button>
+);
 
 /** A link that looks like the plain button */
 export const ButtonLink = ({ children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement>) => (

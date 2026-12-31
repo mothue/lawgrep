@@ -9,7 +9,7 @@ import { MUTED } from "./ui.tsx";
 
 type Theme = "light" | "dark";
 /** index.html reads this too, before the first paint */
-const KEY = "theme";
+const KEY = "lawgrep:theme";
 
 const device = matchMedia("(prefers-color-scheme: dark)");
 const deviceTheme = (): Theme => (device.matches ? "dark" : "light");

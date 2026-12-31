@@ -6,7 +6,7 @@ import type { Filter } from "../law/search/filter.ts";
 import type { Order } from "../law/search/order.ts";
 import type { SearchPage } from "../law/search/page.ts";
 import type { Citation } from "../law/cited.ts";
-import type { Preview, Provision, Table, TocEntry } from "./engine.ts";
+import type { Part, Preview, Provision, Table, TocEntry } from "./engine.ts";
 
 export interface Sample {
   lawId: string;
@@ -17,6 +17,7 @@ export type Request =
   | { type: "ready" }
   | { type: "query"; query: string }
   | { type: "provision"; iri: string }
+  | { type: "whole"; iri: string }
   | { type: "toc"; lawId: string }
   | { type: "incoming"; iri: string }
   | { type: "preview"; iri: string }
@@ -28,6 +29,7 @@ export interface Answers {
   ready: Manifest;
   query: { table: Table; ms: number };
   provision: Provision | undefined;
+  whole: Part[];
   toc: TocEntry[];
   incoming: Citation[];
   preview: Preview | undefined;

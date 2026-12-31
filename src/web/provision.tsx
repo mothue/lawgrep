@@ -4,17 +4,21 @@
 // The page of an article, a chapter or a law
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type AbsentLaw, STATUSES } from "../law/absent.ts";
+import { issuersOf } from "../law/form.ts";
 import { BASE } from "../law/vocab.ts";
 import type { Mark } from "../law/layout.ts";
 import type { InlineRef, Part, Provision, TocEntry } from "./engine.ts";
 import { dateOf, label, labelInArticle, lawIdOf } from "../law/label.ts";
-import { Button, ButtonLink } from "./motion.tsx";
+import { Button, ButtonLink, CloseButton } from "./motion.tsx";
+import { change, useSettings } from "./settings.ts";
+import { markdownOf, sectionsOf } from "./markdown.ts";
+import { atEGov } from "../law/remote.ts";
 import { References } from "./references.tsx";
 import { ancestorsOf, bare, isInAbridgedSuppl, neighboursOf, tocLabel } from "./statute.ts";
 import { Toc } from "./toc.tsx";
 import { Blocks, hasReading, RichText, ShowingContext } from "./layout.tsx";
 import { type Back, hrefOf } from "./address.ts";
-import { Check, CopyButton, HAS_TEXT, isPlainClick, IriLink, LINE, LINK, Loading, MUTED, reader, ROW, useAnswer, useProgress, useSite } from "./ui.tsx";
+import { Check, CopyButton, FormBadge, HAS_TEXT, isPlainClick, IriLink, Issuers, LINE, LINK, Loading, MUTED, reader, ROW, useAnswer, useProgress, useSite } from "./ui.tsx";
 
 const REASONS: Record<string, string> = {
   same: "「同法」「同条」「同項」などは未解析",
@@ -27,6 +31,7 @@ const REASONS: Record<string, string> = {
 
 const METADATA: Record<string, string> = {
   lawNum: "法令番号",
+  issuers: "制定機関",
   id: "法令ID",
   promulgated: "公布日",
   enforced: "施行日（この版）",
@@ -56,6 +61,7 @@ function AbsentPage({ iri, law, onShown }: { iri: string; law: AbsentLaw; onShow
     ["廃止した法令", by && <>{manifest.laws[by.id] ? <IriLink iri={`${BASE}law/${by.id}`} className={LINK}>{by.title || by.num}</IriLink> : by.title || by.num}{by.title && <span className={`block ${MUTED}`}>{by.num}</span>}</>],
     ["廃止後の効力", remains && "あり"],
     ["法令番号", law.num],
+    ["制定機関", issuersOf(law.num).length > 0 && <Issuers num={law.num} />],
     ["法令ID", lawIdOf(iri)],
     ["公布日", law.promulgated && dateOf(law.promulgated)],
     ["略称", law.abbrevs?.join("、")],
@@ -63,6 +69,7 @@ function AbsentPage({ iri, law, onShown }: { iri: string; law: AbsentLaw; onShow
   return (
     <div className="animate-enter mx-auto max-w-3xl space-y-6 py-8">
       <div className="space-y-2">
+        <FormBadge law={lawIdOf(iri) ?? ""} />
         <h1 className="text-2xl font-semibold text-balance">{law.title}</h1>
         <p className={MUTED}>現行法令ではないため、本文は未収録</p>
         <SourceLinks iri={`${BASE}law/${lawIdOf(iri)}`} />
@@ -119,13 +126,14 @@ function HistoryLink({ law }: { law: string }) {
   );
 }
 
-function SourceLinks({ iri }: { iri: string }) {
+function SourceLinks({ iri, children }: { iri: string; children?: ReactNode }) {
   return (
     <p className="flex flex-wrap gap-2 text-sm">
       <ButtonLink href={`https://laws.e-gov.go.jp/law/${lawIdOf(iri)}`} target="_blank" rel="noreferrer">e-Govで開く</ButtonLink>
       <HistoryLink law={`${BASE}law/${lawIdOf(iri)}`} />
       {/* The address the page is open at, wherever it is served from */}
       <CopyButton text={() => new URL(hrefOf({ show: iri }), document.baseURI).href}>URLをコピー</CopyButton>
+      {children}
     </p>
   );
 }
@@ -147,8 +155,8 @@ function Breadcrumbs({ iri, toc }: { iri: string; toc: TocEntry[] }) {
   const law = `${BASE}law/${lawIdOf(iri)}`;
   return (
     <nav aria-label="この条文の位置" className="text-sm">
-      <ol className="flex flex-wrap gap-x-2">
-        <li><IriLink iri={law} /></li>
+      <ol className="flex flex-wrap items-baseline gap-x-2">
+        <li><FormBadge law={lawIdOf(iri) ?? ""} className="mr-2" /><IriLink iri={law} /></li>
         {ancestorsOf(toc, iri).map((e) => (
           <li key={e.iri}><span aria-hidden className={`mr-2 ${MUTED}`}>›</span><IriLink iri={e.iri}>{tocLabel(e)}</IriLink></li>
         ))}
@@ -164,6 +172,7 @@ function LawFacts({ p, hasName, isNarrow }: { p: Provision; hasName?: boolean; i
   const former = manifest.laws[id]?.former;
   const facts: Record<string, ReactNode> = {
     ...p.law,
+    issuers: p.law.lawNum && issuersOf(p.law.lawNum).length > 0 && <Issuers num={p.law.lawNum} />,
     id,
     ...(p.law.promulgated && { promulgated: dateOf(p.law.promulgated) }),
     ...(p.law.enforced && { enforced: dateOf(p.law.enforced) }),
@@ -182,6 +191,12 @@ function LawFacts({ p, hasName, isNarrow }: { p: Provision; hasName?: boolean; i
     </section>
   );
 }
+
+/** Where a text comes from, for its copies */
+const sourceOf = ({ iri, law }: Provision) => ({
+  from: { name: [law.title, law.lawNum && `（${law.lawNum}）`, law.enforced && `${dateOf(law.enforced)}施行の版`].filter(Boolean).join(""), url: new URL(hrefOf({ show: iri }), document.baseURI).href },
+  figureUrl: (name: string) => atEGov(`figures/${law.revisionId ?? ""}/${name}`) ?? "",
+});
 
 function LastAmendment({ law }: { law: Provision["law"] }) {
   const { manifest } = useSite();
@@ -211,7 +226,13 @@ function useIsGone(element: RefObject<HTMLElement | null>, key: string) {
 
 /** A law or a chapter: what is in it */
 function Outline({ p, toc }: { p: Provision; toc: TocEntry[] }) {
+  const { nameOf } = useSite();
   const isLaw = p.type === "Law";
+  /** All of the law or the chapter, with everything in it */
+  const markdown = async () => {
+    const title = p.properties.title ?? nameOf(p.iri);
+    return markdownOf({ sections: sectionsOf(isLaw ? title : `${p.law.title} ${title}`, await reader.ask({ type: "whole", iri: p.iri }), toc), ...sourceOf(p) });
+  };
   const top = useRef<HTMLDivElement>(null);
   const isTopGone = useIsGone(top, p.iri);
   return (
@@ -219,10 +240,10 @@ function Outline({ p, toc }: { p: Provision; toc: TocEntry[] }) {
     <div key={p.iri} className="animate-enter mx-auto w-full max-w-3xl min-w-0 space-y-6 py-8 xl:col-start-2">
       <div ref={top} className="space-y-6">
       <div className="space-y-2">
-        {!isLaw && <Breadcrumbs iri={p.iri} toc={toc} />}
+        {isLaw ? <FormBadge law={lawIdOf(p.iri) ?? ""} /> : <Breadcrumbs iri={p.iri} toc={toc} />}
         <h1 className="text-2xl font-semibold text-balance">{p.properties.title ?? label(p.iri, () => "")}</h1>
         <Abridged iri={p.iri} toc={toc} />
-        <SourceLinks iri={p.iri} />
+        <SourceLinks iri={p.iri}><CopyButton text={markdown}>Markdownをコピー</CopyButton></SourceLinks>
       </div>
       {isLaw && <LawFacts p={p} />}
       </div>
@@ -261,8 +282,7 @@ function Article({ p, toc }: { p: Provision; toc: TocEntry[] }) {
   const incoming = isLoading ? undefined : value;
   const [sheet, setSheet] = useState<"toc" | "refs">();
   useEffect(() => setSheet(undefined), [p.iri]);
-  const [isDim, setDim] = useSetting("dim");
-  const [hasReadings, setReadings] = useSetting("ruby");
+  const { dim: isDim, ruby: hasReadings } = useSettings();
   const canHaveReadings = useMemo(() => p.body.some((c) => hasReading([c.marks, c.captionMarks, c.layout])), [p]);
 
   const root = p.body.find((c) => c.iri === p.root);
@@ -274,6 +294,14 @@ function Article({ p, toc }: { p: Provision; toc: TocEntry[] }) {
   const from = p.body.findIndex(isFocus);
   const to = p.body.findLastIndex(isFocus) + 1;
   const [before, focus, after] = from < 0 ? [p.body, [], []] : [p.body.slice(0, from), p.body.slice(from, to), p.body.slice(to)];
+  /** Of the part that was asked for, or of all of the article */
+  const markdown = () => {
+    const place = focus.length || p.type !== "Appendix" || !root?.title ? nameOf(p.iri) : `${nameOf(`${BASE}law/${lawIdOf(p.iri)}`)} ${root.title}`;
+    return markdownOf({
+      sections: [{ heading: place + (focus.length ? "" : (root?.caption ?? "")), level: 1, parts: focus.length ? focus : p.body, root: p.root, hasFirstNumber, isAppendix: p.type === "Appendix" }],
+      ...sourceOf(p),
+    });
+  };
   const partText = (c: Part) => <PartText key={c.iri} part={c} p={p} hasFirstNumber={hasFirstNumber} />;
   const contents = <Toc entries={toc} current={p.root} />;
   const references = (
@@ -300,14 +328,14 @@ function Article({ p, toc }: { p: Provision; toc: TocEntry[] }) {
           </h1>
           <div className="mb-2 empty:hidden"><Abridged iri={p.root} toc={toc} /></div>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <SourceLinks iri={p.iri} />
+            <SourceLinks iri={p.iri}><CopyButton text={markdown}>Markdownをコピー</CopyButton></SourceLinks>
             <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-              <Check id="dim" isOn={isDim} onChange={setDim}>かっこ書きを薄く</Check>
-              {canHaveReadings && <Check id="ruby" isOn={hasReadings} onChange={setReadings}>ふりがな</Check>}
+              <Check id="dim" isOn={isDim} onChange={(dim) => change({ dim })}>かっこ書きを薄く</Check>
+              {canHaveReadings && <Check id="ruby" isOn={hasReadings} onChange={(ruby) => change({ ruby })}>ふりがな</Check>}
             </div>
           </div>
           {below && <p className={`mt-4 text-sm ${MUTED}`}><span className="mr-3">表示・参照の範囲：{below}</span><IriLink iri={p.root} hasPreview={false}>条全体を表示</IriLink></p>}
-            <div className="mt-6 space-y-3 font-statute text-[1.0625rem] leading-loose">
+            <div data-statute className="mt-6 space-y-3 font-statute text-[calc(1.0625rem*var(--statute-scale,1))] leading-loose">
               {before.map(partText)}
               {/* One area, from the first line of what was asked for to its last */}
               {focus.length > 0 && <div key={p.iri} className="animate-flash -mx-3 space-y-3 rounded-2xl bg-neutral-100 px-3 py-2 dark:bg-neutral-800">{focus.map(partText)}</div>}
@@ -355,7 +383,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose(): void; c
       <div className="flex h-full flex-col">
         <div className={`flex items-center justify-between border-b px-4 py-2 ${LINE}`}>
           <h2 className="font-semibold">{title}</h2>
-          <Button onClick={close}>閉じる</Button>
+          <CloseButton onClick={close} />
         </div>
         <div data-scroll className="flex-1 overflow-y-auto overscroll-contain p-4 text-sm">{children}</div>
       </div>
@@ -375,6 +403,7 @@ function PartText({ part: c, p, hasFirstNumber }: { part: Part; p: Provision; ha
   if (!title && !caption && !text && !c.marks && !c.layout) return null;
   return (
     <div
+      data-part={c.iri}
       data-focus={c.iri === p.iri && !isRoot ? "" : undefined}
       className="scroll-mt-32"
     >
@@ -401,15 +430,6 @@ function Heading({ caption, marks = [] }: { caption: string; marks?: Mark[] }) {
   const text = bare(caption);
   const cut = caption.indexOf(text);
   return <RichText text={text} marks={marks.map((m) => ({ ...m, at: m.at - cut }))} />;
-}
-
-/** On until it is switched off, and remembered */
-function useSetting(name: string): [boolean, (isOn: boolean) => void] {
-  const [isOn, setOn] = useState(() => localStorage.getItem(name) !== "off");
-  return [isOn, (on) => {
-    setOn(on);
-    localStorage.setItem(name, on ? "on" : "off");
-  }];
 }
 
 function Reference({ r, text }: { r: InlineRef; text: ReactNode }) {

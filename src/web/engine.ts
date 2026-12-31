@@ -240,6 +240,9 @@ export function getProvision(store: Store, iri: string): Provision | undefined {
   };
 }
 
+/** Everything in a law or a chapter, in document order. References are left out. */
+export const getWhole = (store: Store, iri: string): Part[] => (isSafeIri(iri) ? getParts(store, iri, ":partOf*") : []);
+
 /** Chapters, articles, 附則 and whatever else stands directly under the law, in document order */
 export function getToc(store: Store, lawId: string): TocEntry[] {
   const law = `${BASE}law/${lawId}`;

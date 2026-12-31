@@ -65,7 +65,7 @@ function Table({ rows }: { rows: Cell[][] }) {
   const isNarrow = rows.every((r) => r.length <= 3);
   return (
     <div className="my-3 overflow-x-auto" tabIndex={0} role="group" aria-label="表">
-      <table className="border-collapse text-left text-sm leading-relaxed">
+      <table className="border-collapse text-left text-[calc(0.875rem*var(--statute-scale,1))] leading-relaxed">
         <tbody>
           {rows.map((row, i) => (
             <tr key={i}>

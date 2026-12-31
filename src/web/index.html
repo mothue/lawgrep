@@ -10,8 +10,16 @@
     <meta name="color-scheme" content="light dark" />
     <!-- Before the first paint, so that the other theme never flashes. theme.tsx takes over from here. -->
     <script>
+      // The first names of the settings, once. They stay, as another site here may use them too.
+      if (!localStorage.getItem("lawgrep:moved")) {
+        for (const name of ["theme", "dim", "ruby"]) {
+          const value = localStorage.getItem(name);
+          if (value) localStorage.setItem("lawgrep:" + name, value);
+        }
+        localStorage.setItem("lawgrep:moved", "1");
+      }
       document.documentElement.dataset.theme =
-        localStorage.getItem("theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        localStorage.getItem("lawgrep:theme") ?? (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
     </script>
     <title>lawgrep</title>
     <meta property="og:title" content="lawgrep" />

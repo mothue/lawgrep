@@ -179,7 +179,7 @@ function ChangeItem({ change }: { change: Change }) {
           <Counts changes={[change]} />
         </button>
       </h2>
-      <Collapse isOpen={isOpen}><div className={`mt-2 overflow-hidden rounded-2xl border font-statute leading-loose ${LINE}`} data-iri={iri}>{lines.map((l, i) => ("skipped" in l ? <Skipped key={i} count={l.skipped} /> : l.map((line, j) => <LineRow key={`${i}-${j}`} line={line} />)))}</div></Collapse>
+      <Collapse isOpen={isOpen}><div className={`mt-2 overflow-hidden rounded-2xl border font-statute text-[calc(1rem*var(--statute-scale,1))] leading-loose ${LINE}`} data-iri={iri}>{lines.map((l, i) => ("skipped" in l ? <Skipped key={i} count={l.skipped} /> : l.map((line, j) => <LineRow key={`${i}-${j}`} line={line} />)))}</div></Collapse>
     </section>
   );
 }

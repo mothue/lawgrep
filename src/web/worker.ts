@@ -13,7 +13,7 @@ import { type Filter, lawsWithin } from "../law/search/filter.ts";
 import { type Order, sortLaws } from "../law/search/order.ts";
 import { candidatesFor, readPage, type SearchPage, type Source } from "../law/search/page.ts";
 import { parseQuery, type Query } from "../law/search/query.ts";
-import { compareIris, getPreview, getProvision, getToc, lawsIn, runQuery } from "./engine.ts";
+import { compareIris, getPreview, getProvision, getToc, getWhole, lawsIn, runQuery } from "./engine.ts";
 import { lawIdOf } from "../law/label.ts";
 import { lawNamesOf, splitScope } from "../law/locate.ts";
 import type { Manifest } from "../law/manifest.ts";
@@ -164,9 +164,10 @@ async function answer(req: Request) {
   if (req.type === "search") return search(req.words, req.filter, req.order, req.from);
   if (req.type === "incoming") return incoming(req.iri);
   await engine();
-  if (req.type === "preview" || req.type === "provision") {
+  if (req.type === "preview" || req.type === "provision" || req.type === "whole") {
     const id = lawIdOf(req.iri);
     if (id) await loadLaws([id]);
+    if (req.type === "whole") return getWhole(store, req.iri);
     return req.type === "preview" ? getPreview(store, req.iri) : getProvision(store, req.iri);
   }
   if (req.type === "toc") {

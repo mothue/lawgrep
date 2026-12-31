@@ -11,7 +11,9 @@ import { BASE } from "../law/vocab.ts";
 import { AboutPage, EGOV, LICENSE } from "./about.tsx";
 import { type Back, backAfter, hrefOf, isFirstPage, type View, viewInUrl, viewOf } from "./address.ts";
 import { dateOf, label, lawIdOf } from "../law/label.ts";
+import type { Snippet } from "../law/search/doc.ts";
 import { lawNamesOf, locate, nameOfLaw } from "../law/locate.ts";
+import { showFound } from "./found.ts";
 import { HistoryPage } from "./history.tsx";
 import { type Filter, isEmpty } from "../law/search/filter.ts";
 import type { Manifest } from "../law/manifest.ts";
@@ -22,6 +24,8 @@ import { Sparql, useSparql } from "./sparql.tsx";
 import { Button, Collapse, morph } from "./motion.tsx";
 import { register } from "./offline.ts";
 import { PreviewArea } from "./preview.tsx";
+import { SettingsButton } from "./preferences.tsx";
+import { refresh, settings, useSettings } from "./settings.ts";
 import { SearchForm } from "./searchbox.tsx";
 import { ThemeButton } from "./theme.tsx";
 import { IriLink, isPlainClick, LINE, LINK, Loading, MUTED, reader, SiteContext, useProgress } from "./ui.tsx";
@@ -44,7 +48,12 @@ history.scrollRestoration = "manual";
 /** Hidden for now, as it is seldom used */
 const SHOWS_SPARQL_BUTTON: boolean = false;
 
+// Before anything is drawn, and again when they change in another tab
+refresh();
+addEventListener("storage", refresh);
+
 function App() {
+  const { order: usualOrder } = useSettings();
   const [manifest, setManifest] = useState<Manifest>();
   const [failure, setFailure] = useState("");
   const [view, setView] = useState<View>(readUrl);
@@ -60,6 +69,9 @@ function App() {
   const hint = useRef("");
   /** Where to scroll once the next page is there: back to a place, or to the part that was asked for */
   const place = useRef<number>(undefined);
+  /** What to point at on the next page, and what stops that when the page changes */
+  const found = useRef<Snippet>(undefined);
+  const pointing = useRef<AbortController>(undefined);
 
   const lawName = (id: string) => manifest && nameOfLaw(manifest, id);
   const lawNames = useMemo(() => (manifest ? lawNamesOf(manifest) : []), [manifest]);
@@ -68,7 +80,14 @@ function App() {
   // A link with a query still opens the editor, and then the button is there to close it
   const hasSparqlButton = SHOWS_SPARQL_BUTTON || isSparqlOpen;
 
+  const point = (snippet: Snippet) => {
+    pointing.current?.abort();
+    pointing.current = new AbortController();
+    void showFound(snippet, pointing.current.signal, settings().light);
+  };
   const show = (next: View) => {
+    pointing.current?.abort();
+    found.current = next.found;
     const change = () => {
       setView(next);
       setDraft({});
@@ -85,10 +104,13 @@ function App() {
     writeUrl(next, isReference && view.show ? label(view.show, lawName) : undefined);
     place.current = undefined;
     show(next);
+    // The page is there already, and will not say so again
+    if (next.found && next.show === view.show && !view.history) point(next.found);
   };
   const onShown = () => {
     scrollTo(0, place.current ?? 0);
     if (place.current !== undefined) return;
+    if (found.current) return point(found.current);
     const part = document.querySelector("[data-focus]");
     if (part && part.getBoundingClientRect().top > innerHeight * 0.6) part.scrollIntoView();
   };
@@ -139,10 +161,10 @@ function App() {
     if (!text) return open({ filter });
     const pasted = viewInUrl(text);
     if (pasted) return open(pasted);
-    const found = locate(text, lawNames, view.show ? lawIdOf(view.show) : undefined);
+    const target = locate(text, lawNames, view.show ? lawIdOf(view.show) : undefined);
     // Who narrows the search wants a list, unless it is one article that was named
-    if (found === "words" || (filter && typeof found === "object" && !/\/(?:art|para|suppl)\//.test(found.iri))) open({ words: text, filter });
-    else if (found !== "unknown") open({ show: found.iri });
+    if (target === "words" || (filter && typeof target === "object" && !/\/(?:art|para|suppl)\//.test(target.iri))) open({ words: text, filter });
+    else if (target !== "unknown") open({ show: target.iri });
     else setNotice(`「${text}」に該当する法令なし`);
   };
   useEffect(() => {
@@ -171,12 +193,12 @@ function App() {
       {isHome && (
         <>
           <div aria-hidden className="fixed inset-0 -z-10 bg-[radial-gradient(circle,currentColor_1px,transparent_1px)] mask-[radial-gradient(ellipse_60%_100%_at_top,transparent_60%,black)] bg-size-[1.5rem_1.5rem] text-neutral-300 dark:text-neutral-700" />
-          <ThemeButton className="absolute top-2.5 right-3" />
+          <div className="absolute top-2.5 right-2 flex sm:right-4"><ThemeButton /><SettingsButton manifest={manifest} /></div>
         </>
       )}
       {!isHome && (
         <header className={`sticky top-0 z-20 border-b bg-white dark:bg-neutral-900 ${LINE}`}>
-          <div className="mx-auto flex h-14 max-w-screen-2xl items-center gap-3 px-4 sm:gap-6"><span className="font-semibold">{logo}</span>{form}<ThemeButton className="ml-auto max-sm:-mx-2" /></div>
+          <div className="mx-auto flex h-14 max-w-screen-2xl items-center gap-3 px-4 sm:gap-6"><span className="font-semibold">{logo}</span>{form}<div className="ml-auto flex max-sm:-mx-2"><ThemeButton /><SettingsButton manifest={manifest} /></div></div>
         </header>
       )}
       <main className="mx-auto w-full max-w-screen-2xl flex-1 px-4">
@@ -195,7 +217,7 @@ function App() {
         {manifest && view.show && view.history && <HistoryPage iri={view.show} revision={view.history === "all" ? undefined : view.history} onShown={onShown} />}
         {manifest && view.show && !view.history && <ProvisionPage iri={view.show} onShown={onShown} />}
         {view.about && <AboutPage manifest={manifest} onShown={onShown} />}
-        {manifest && !view.show && !view.about && !isHome && <SearchPage key={hrefOf(view)} words={view.words ?? ""} filter={view.filter} order={view.order} lawNames={lawNames} onShown={onShown} />}
+        {manifest && !view.show && !view.about && !isHome && <SearchPage key={`${hrefOf(view)} ${view.order ? "" : usualOrder}`} usual={usualOrder} words={view.words ?? ""} filter={view.filter} order={view.order} lawNames={lawNames} onShown={onShown} />}
         {isHome ? <Collapse isOpen={isSparqlOpen}><div className="py-8">{editor}</div></Collapse> : hasSparqlButton && (
           <section className={`border-t py-4 ${LINE}`}>
             <Button id="sparql-toggle" aria-expanded={isSparqlOpen} onClick={() => setSparqlOpen(!isSparqlOpen)}>

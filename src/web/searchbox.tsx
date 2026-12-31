@@ -18,7 +18,7 @@ import { FilterFields } from "./filter.tsx";
 import { Button, Collapse } from "./motion.tsx";
 import type { Manifest } from "../law/manifest.ts";
 import { bare } from "./statute.ts";
-import { MUTED, reader } from "./ui.tsx";
+import { FormBadge, MUTED, reader } from "./ui.tsx";
 
 const canParse = (words: string, law?: string) => {
   try {
@@ -40,6 +40,8 @@ interface Suggestion {
   text: string;
   note?: string;
   kind: string;
+  /** The law that it opens */
+  law?: string;
 }
 
 export function SearchBox({ detail, input, hint, typed, setTyped, filter, manifest, lawNames, currentLaw, isHome, onFind, onOpen }: {
@@ -149,7 +151,7 @@ export function SearchBox({ detail, input, hint, typed, setTyped, filter, manife
               choose(s);
             }}
             onClick={() => choose(s)}>
-            <span className={`w-8 shrink-0 text-xs ${MUTED}`}>{s.kind}</span>
+            {s.law ? <FormBadge law={s.law} /> : <span className={`w-13 shrink-0 text-center text-xs ${MUTED}`}>{s.kind}</span>}
             <span className="min-w-0 truncate"><span className="font-medium">{s.text}</span>{s.note && <span className={`ml-2 ${MUTED}`}>{s.note}</span>}</span>
           </li>
         ))}
@@ -198,10 +200,10 @@ function useSuggestions(typed: string, isOpen: boolean, lawNames: LawNames[], ma
   const out: Suggestion[] = [];
   // Until the answer for these letters is there, the ones for the letters before stand in
   if (place && answer.preview?.iri === place) out.push({ view: { show: place }, text: label(place, lawName), note: bare(answer.preview.title) || answer.preview.text, kind: "条文" });
-  for (const id of laws) out.push({ view: { show: `${BASE}law/${id}` }, text: lawName(id) ?? id, note: statusOf(id) ?? (isLawId(text) ? id : formerNote(id) ?? (/年/.test(text) ? manifest.laws[id]?.num : undefined)), kind: "法令" });
+  for (const id of laws) out.push({ view: { show: `${BASE}law/${id}` }, text: lawName(id) ?? id, note: statusOf(id) ?? (isLawId(text) ? id : formerNote(id) ?? (/年/.test(text) ? manifest.laws[id]?.num : undefined)), kind: "法令", law: id });
   if (canSearch && answer.hits) {
     for (const h of answer.hits.slice(0, HITS)) {
-      out.push({ view: { show: h.article }, text: label(h.article, lawName), note: `${bare(h.caption)} ${h.snippet.before}${h.snippet.match}${h.snippet.after}`.trim(), kind: "条文" });
+      out.push({ view: { show: h.article, found: h.snippet }, text: label(h.article, lawName), note: `${bare(h.caption)} ${h.snippet.before}${h.snippet.match}${h.snippet.after}`.trim(), kind: "条文" });
     }
   }
   if (canSearch || regex) {
@@ -233,7 +235,7 @@ export function SearchForm({ isHome, onSparql, isSparqlOpen, onFilter, ...box }:
           <svg viewBox="0 0 16 16" aria-hidden className="size-4 fill-none stroke-current stroke-[1.5]"><path d="M1.5 5h6m4 0h3m-13 6h3m4 0h6" strokeLinecap="round" /><circle cx="9.5" cy="5" r="2" /><circle cx="6.5" cy="11" r="2" /></svg>
         </button>
       )} />
-      {isHome && <div className="-mt-5 basis-full"><Collapse isOpen={isDetailed}><div className="px-4 pt-5"><FilterFields filter={box.filter ?? {}} onChange={onFilter} /></div></Collapse></div>}
+      {isHome && <div className="-mt-5 basis-full"><Collapse isOpen={isDetailed}><div className="px-4 pt-5"><FilterFields filter={box.filter ?? {}} manifest={box.manifest} onChange={onFilter} /></div></Collapse></div>}
       {isHome && onSparql && <Button aria-expanded={isSparqlOpen} onClick={onSparql}>SPARQLで検索</Button>}
     </form>
   );

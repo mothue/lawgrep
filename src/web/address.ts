@@ -3,17 +3,20 @@
 
 import { lawIdOf } from "../law/label.ts";
 import { BASE } from "../law/vocab.ts";
-import { isOrder, type Order } from "../law/search/order.ts";
+import type { Snippet } from "../law/search/doc.ts";
+import { isOrder, type OrderChoice } from "../law/search/order.ts";
 import { type Filter, readFilter, writeFilter } from "../law/search/filter.ts";
 
 /** What is shown: a provision, the results of a search, the page about this site, or the first page */
 export interface View {
   show?: string;
+  /** With `show`: what a search found there, to point at once. Not part of the address. */
+  found?: Snippet;
   words?: string;
   /** Narrows the search. Without words, lists the laws that fit. */
   filter?: Filter;
-  /** Of the results; without it, the best come first */
-  order?: Order;
+  /** Of the results; without it, they come as the reader's settings say */
+  order?: OrderChoice;
   /** With `show`: "all" for the list of the law's versions, or the version whose changes to show */
   history?: string;
   about?: boolean;
@@ -66,7 +69,7 @@ export function viewOf(address: string): View & { q?: string } {
   const place = /(?:^|\/)(law\/.+?)\/?$/.exec(path.replace(/\?.*/, ""))?.[1];
   const show = get("show") ?? (place && [decoded(place), get("at")].filter(Boolean).join("/"));
   const order = get("order");
-  return { show: show && !/^https?:/.test(show) ? BASE + show : show, history: get("history"), words: get("s"), filter: readFilter(p), order: isOrder(order) ? order : undefined, about: p.has("about"), q: get("q") };
+  return { show: show && !/^https?:/.test(show) ? BASE + show : show, history: get("history"), words: get("s"), filter: readFilter(p), order: isOrder(order) || order === "best" ? order : undefined, about: p.has("about"), q: get("q") };
 }
 
 function decoded(path: string) {

@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 mothue
 
 // 詳細検索: which kinds of law to search, and of which years
-import { type ReactNode, useId, useRef } from "react";
-import type { Filter, Kind } from "../law/search/filter.ts";
-import { Collapse } from "./motion.tsx";
+import { type ReactNode, useId, useMemo, useRef, useState } from "react";
+import type { Manifest } from "../law/manifest.ts";
+import { type Filter, hasIssuer, issuersIn, type Kind } from "../law/search/filter.ts";
+import { Button, Collapse } from "./motion.tsx";
 import { Check, MUTED } from "./ui.tsx";
 
 const CHOICES: { kind: Kind; name: string }[] = [
@@ -20,9 +21,11 @@ const ACTS: { kind: Kind; name: string; note: string }[] = [
   { kind: "cabinet", name: "閣法", note: "内閣が提出した法律" },
   { kind: "member", name: "議法", note: "議員が提出した法律（議員立法）" },
 ];
+/** Issuers that show at first */
+const FIRST_ISSUERS = 12;
 const isAct = (k: Kind) => ACTS.some((a) => a.kind === k);
 
-export function FilterFields({ filter, onChange }: { filter: Filter; onChange(filter: Filter): void }) {
+export function FilterFields({ filter, manifest, onChange }: { filter: Filter; manifest?: Manifest; onChange(filter: Filter): void }) {
   const kinds = filter.kinds ?? [];
   const act = kinds.find(isAct);
   const radios = useId();
@@ -31,7 +34,9 @@ export function FilterFields({ filter, onChange }: { filter: Filter; onChange(fi
   if (act) lastAct.current = act;
   const toggle = (kind: Kind) => {
     const isOn = kind === "act" ? act : kinds.includes(kind);
-    onChange({ ...filter, kinds: isOn ? kinds.filter((k) => (kind === "act" ? !isAct(k) : k !== kind)) : [...kinds, kind] });
+    const next = isOn ? kinds.filter((k) => (kind === "act" ? !isAct(k) : k !== kind)) : [...kinds, kind];
+    // What is out of sight must not narrow the search
+    onChange({ ...filter, kinds: next, issuers: next.some(hasIssuer) ? filter.issuers : undefined });
   };
   return (
     <div className="space-y-3 text-left text-sm">
@@ -43,6 +48,9 @@ export function FilterFields({ filter, onChange }: { filter: Filter; onChange(fi
           {ACTS.map(({ kind, name, note }) => <Check key={kind} name={radios} title={note} isOn={(act ?? lastAct.current) === kind} onChange={() => onChange({ ...filter, kinds: [...kinds.filter((k) => !isAct(k)), kind] })}>{name}</Check>)}
         </Group>
       </div></Collapse></div>
+      {manifest && <div className="-mt-3"><Collapse isOpen={kinds.some(hasIssuer) || Boolean(filter.issuers?.length)}><div className="pt-3">
+        <IssuerFields chosen={filter.issuers ?? []} manifest={manifest} onChange={(issuers) => onChange({ ...filter, issuers })} />
+      </div></Collapse></div>}
       <Group title="公布年">
         <Year label="開始年" value={filter.since} onChange={(since) => onChange({ ...filter, since })} />
         <span>〜</span>
@@ -52,9 +60,23 @@ export function FilterFields({ filter, onChange }: { filter: Filter; onChange(fi
   );
 }
 
+function IssuerFields({ chosen, manifest, onChange }: { chosen: string[]; manifest: Manifest; onChange(issuers: string[]): void }) {
+  const all = useMemo(() => issuersIn(manifest.laws), [manifest]);
+  const [isAll, setAll] = useState(false);
+  // Those that a badge or the address chose are there from the start, and stay when their mark goes
+  const [given] = useState(chosen);
+  const shown = isAll ? all : all.filter((name, i) => i < FIRST_ISSUERS || given.includes(name) || chosen.includes(name));
+  return (
+    <Group title="制定機関">
+      {shown.map((name) => <Check key={name} isOn={chosen.includes(name)} onChange={(isOn) => onChange(isOn ? [...chosen, name] : chosen.filter((c) => c !== name))}>{name}</Check>)}
+      {all.length > FIRST_ISSUERS && <Button id="all-issuers" aria-expanded={isAll} onClick={() => setAll(!isAll)}>{isAll ? "主な機関だけを表示" : `すべて表示（${all.length}機関）`}</Button>}
+    </Group>
+  );
+}
+
 const Group = ({ title, children }: { title: string; children: ReactNode }) => (
   <div role="group" aria-label={title} className="flex items-baseline gap-3">
-    <span aria-hidden className={`w-12 shrink-0 ${MUTED}`}>{title}</span>
+    <span aria-hidden className={`w-14 shrink-0 ${MUTED}`}>{title}</span>
     <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">{children}</div>
   </div>
 );

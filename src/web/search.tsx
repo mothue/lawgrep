@@ -5,17 +5,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Hit } from "../law/search/doc.ts";
 import type { SearchPage as Page } from "../law/search/page.ts";
-import { canSort, lettersIn, type Order, ORDERS, sortLaws } from "../law/search/order.ts";
+import { canSort, lettersIn, type Order, type OrderChoice, ORDERS, sortLaws } from "../law/search/order.ts";
 import { parseQuery, type Query } from "../law/search/query.ts";
 import { BASE } from "../law/vocab.ts";
 import { Cancelled } from "./client.ts";
-import { dateOf, labelInArticle, secondsOf } from "../law/label.ts";
+import { dateOf, labelInArticle, lawIdOf, secondsOf } from "../law/label.ts";
 import { STATUSES } from "../law/absent.ts";
 import { findLaws, formerNameFor, isLawKey, type LawNames, parseDate, splitScope } from "../law/locate.ts";
 import { describe, type Filter, isEmpty, lawsWithin } from "../law/search/filter.ts";
 import { FilterFields } from "./filter.tsx";
 import { Button, Collapse } from "./motion.tsx";
-import { IriLink, LINE, LINK, Loading, MUTED, reader, scanner, SnippetText, useProgress, useSite, ViewLink } from "./ui.tsx";
+import { FormBadge, IriLink, LINE, LINK, Loading, MUTED, reader, scanner, SELECT, SnippetText, useProgress, useSite, ViewLink } from "./ui.tsx";
 
 const FIRST_LAWS = 5;
 const MORE_LAWS = 50;
@@ -28,8 +28,10 @@ function parse(words: string, law?: string): { query?: Query; problem?: string }
   }
 }
 
-export function SearchPage({ words, filter, order, lawNames, onShown }: { /** Empty to list the laws that fit the filter */ words: string; filter?: Filter; order?: Order; lawNames: LawNames[]; onShown(): void }) {
+export function SearchPage({ words, filter, order: asked, usual, lawNames, onShown }: { /** Empty to list the laws that fit the filter */ words: string; filter?: Filter; order?: OrderChoice; /** Where the address names no order */ usual?: Order; lawNames: LawNames[]; onShown(): void }) {
   const { lawName, manifest, open } = useSite();
+  const wanted = asked ?? usual;
+  const order = wanted && wanted !== "best" && canSort(wanted, manifest.laws) ? wanted : undefined;
   const within = useMemo(() => lawsWithin(filter, manifest.laws), []);
   const scope = useMemo(() => splitScope(words, lawNames), [words, lawNames]);
   const { query, problem } = useMemo((): ReturnType<typeof parse> => (words ? parse(scope.words, scope.law) : {}), [scope]);
@@ -69,9 +71,9 @@ export function SearchPage({ words, filter, order, lawNames, onShown }: { /** Em
   const laws = useMemo(() => {
     if (!words) return sortLaws(within ?? [], order ?? "new", manifest.laws);
     const found = scope.law ? [] : findLaws(words, query, lawNames);
-    const wanted = within ? found.filter((id) => within.has(id)) : found;
+    const fitting = within ? found.filter((id) => within.has(id)) : found;
     // Those not in force have no reading to sort by, and stay at the end
-    return order ? [...sortLaws(wanted.filter((id) => manifest.laws[id]), order, manifest.laws), ...wanted.filter((id) => !manifest.laws[id])] : wanted;
+    return order ? [...sortLaws(fitting.filter((id) => manifest.laws[id]), order, manifest.laws), ...fitting.filter((id) => !manifest.laws[id])] : fitting;
   }, [scope]);
   const noteOf = (id: string) => {
     const absent = manifest.absent?.[id];
@@ -107,21 +109,23 @@ export function SearchPage({ words, filter, order, lawNames, onShown }: { /** Em
         <h1 className="text-xl font-semibold">{!words ? "法令一覧" : <>{isRegex ? <>正規表現 <code className="font-mono">{scope.words}</code> </> : `「${scope.words}」`}の検索結果</>}</h1>
         {scope.law && (
           <p id="search-scope" className="mt-1 text-sm">
-            <span className="mr-3">検索範囲：{lawName(scope.law) ?? scope.law}</span><ViewLink view={{ words: scope.words, filter, order }}>{filter ? "他の法令も検索" : "すべての法令を検索"}</ViewLink>
+            <span className="mr-3">検索範囲：{lawName(scope.law) ?? scope.law}</span><ViewLink view={{ words: scope.words, filter, order: asked }}>{filter ? "他の法令も検索" : "すべての法令を検索"}</ViewLink>
           </p>
         )}
         {filter && (
           <p id="search-filter" className="mt-1 text-sm">
-            <span className="mr-3">絞り込み：{describe(filter)}</span>{words && <ViewLink view={{ words, order }}>絞り込みを解除</ViewLink>}
+            <span className="mr-3">絞り込み：{describe(filter)}</span>{words && <ViewLink view={{ words, order: asked }}>絞り込みを解除</ViewLink>}
           </p>
         )}
-        <Narrow words={words} filter={filter} order={order} />
+        <Narrow words={words} filter={filter} order={asked} />
         {!scope.law && !date && (laws.length > 1 || hits.length > 1 || order) && (
           <label className="mt-3 flex items-center gap-3 text-sm">
             <span className={MUTED}>並び順</span>
-            <select id="order" value={order ?? (words ? "" : "new")} onChange={(e) => open({ words, filter, order: (e.target.value || undefined) as Order | undefined })}
-              className="cursor-pointer rounded-full border border-neutral-300 bg-white px-3 py-1.5 transition-colors hover:border-neutral-900 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-neutral-400">
-              {words && <option value="">おすすめ順</option>}
+            <select id="order" className={SELECT} value={order ?? (words ? "best" : "new")} onChange={(e) => {
+              const next = e.target.value as OrderChoice;
+              open({ words, filter, order: next === (usual ?? "best") ? undefined : next });
+            }}>
+              {words && <option value="best">おすすめ順</option>}
               {Object.entries(ORDERS).filter(([key]) => canSort(key as Order, manifest.laws)).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
             </select>
           </label>
@@ -132,7 +136,7 @@ export function SearchPage({ words, filter, order, lawNames, onShown }: { /** Em
       {laws.length > 0 && (
         <section className="animate-enter">
           <h2 className="mb-1 font-semibold">{date ? `${dateOf(date)}公布の法令` : "法令"}{!words && <span className={`ml-2 text-sm font-normal ${MUTED}`}>{laws.length.toLocaleString()}件</span>}</h2>
-          <ul id="law-hits" className="space-y-1">{shownLaws.map((id) => <li key={id}><IriLink iri={`${BASE}law/${id}`} /><span className={`ml-2 text-sm ${MUTED}`}>{noteOf(id)}</span></li>)}</ul>
+          <ul id="law-hits" className="space-y-1">{shownLaws.map((id) => <li key={id} className="flex items-baseline gap-2.5"><FormBadge law={id} /><span className="min-w-0"><IriLink iri={`${BASE}law/${id}`} /><span className={`ml-2 text-sm ${MUTED}`}>{noteOf(id)}</span></span></li>)}</ul>
           {shownLaws.length < laws.length && <Button className="mt-2" onClick={() => setLawCount(lawCount + MORE_LAWS)}>さらに表示（残り{(laws.length - lawCount).toLocaleString()}法令）</Button>}
         </section>
       )}
@@ -152,8 +156,8 @@ export function SearchPage({ words, filter, order, lawNames, onShown }: { /** Em
 }
 
 /** Changes what the search is narrowed to */
-function Narrow({ words, filter, order }: { words: string; filter?: Filter; order?: Order }) {
-  const { open } = useSite();
+function Narrow({ words, filter, order }: { words: string; filter?: Filter; order?: OrderChoice }) {
+  const { open, manifest } = useSite();
   const [draft, setDraft] = useState(filter ?? {});
   const [isOpen, setOpen] = useState(false);
   return (
@@ -164,7 +168,7 @@ function Narrow({ words, filter, order }: { words: string; filter?: Filter; orde
       <Button id="detail-toggle" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>詳細検索</Button>
       <div className="-mx-4"><Collapse isOpen={isOpen}>
         <div className="space-y-3 px-4 pt-3 pb-6">
-          <FilterFields filter={draft} onChange={setDraft} />
+          <FilterFields filter={draft} manifest={manifest} onChange={setDraft} />
           <Button type="submit" look="primary" disabled={!words && isEmpty(draft)}>この条件で検索</Button>
         </div>
       </Collapse></div>
@@ -179,10 +183,11 @@ function HitItem({ hit: { article, caption, snippet }, order }: { hit: Hit; orde
   const place = snippet.source !== article && labelInArticle(snippet.source);
   return (
     <li className={`animate-enter border-t py-3 ${LINE}`} style={{ animationDelay: delayOf(order) }}>
-      <IriLink iri={article} className={`font-medium ${LINK}`} />
+      <FormBadge law={lawIdOf(article) ?? ""} className="mr-2.5" />
+      <IriLink iri={article} found={snippet} className={`font-medium ${LINK}`} />
       {caption && <span className={`ml-2 ${MUTED}`}>{caption}</span>}
       <div className="mt-0.5 text-sm">
-        <SnippetText snippet={snippet}>{place && <IriLink iri={snippet.source} className={`mr-2 ${LINK}`}>{place}</IriLink>}</SnippetText>
+        <SnippetText snippet={snippet}>{place && <IriLink iri={snippet.source} found={snippet} className={`mr-2 ${LINK}`}>{place}</IriLink>}</SnippetText>
       </div>
     </li>
   );

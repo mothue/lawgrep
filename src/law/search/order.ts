@@ -6,6 +6,8 @@ import type { Manifest } from "../manifest.ts";
 
 export const ORDERS = { new: "公布の新しい順", old: "公布の古い順", kana: "五十音順", longName: "法令名の長い順", shortName: "法令名の短い順", longText: "本文の長い順", shortText: "本文の短い順", manyArticles: "条の多い順", fewArticles: "条の少ない順" };
 export type Order = keyof typeof ORDERS;
+/** `best` is said only where another order would be used without it */
+export type OrderChoice = Order | "best";
 export const isOrder = (s: string | null | undefined): s is Order => Boolean(s) && Object.hasOwn(ORDERS, s!);
 
 /** Whether the data can put laws in this order */
