@@ -11,7 +11,7 @@ import { BASE } from "../law/vocab.ts";
 import { AboutPage, EGOV, LICENSE } from "./about.tsx";
 import { type Back, backAfter, hrefOf, isFirstPage, type View, viewInUrl, viewOf } from "./address.ts";
 import { dateOf, label, lawIdOf } from "../law/label.ts";
-import { lawNamesOf, locate } from "../law/locate.ts";
+import { lawNamesOf, locate, nameOfLaw } from "../law/locate.ts";
 import { HistoryPage } from "./history.tsx";
 import { type Filter, isEmpty } from "../law/search/filter.ts";
 import type { Manifest } from "../law/manifest.ts";
@@ -61,7 +61,7 @@ function App() {
   /** Where to scroll once the next page is there: back to a place, or to the part that was asked for */
   const place = useRef<number>(undefined);
 
-  const lawName = (id: string) => manifest?.laws[id]?.short ?? manifest?.cited[id];
+  const lawName = (id: string) => manifest && nameOfLaw(manifest, id);
   const lawNames = useMemo(() => (manifest ? lawNamesOf(manifest) : []), [manifest]);
   const isHome = isFirstPage(view);
   const filter = !isHome ? view.filter : isEmpty(draft) ? undefined : draft;
@@ -195,7 +195,7 @@ function App() {
         {manifest && view.show && view.history && <HistoryPage iri={view.show} revision={view.history === "all" ? undefined : view.history} onShown={onShown} />}
         {manifest && view.show && !view.history && <ProvisionPage iri={view.show} onShown={onShown} />}
         {view.about && <AboutPage manifest={manifest} onShown={onShown} />}
-        {manifest && !view.show && !view.about && !isHome && <SearchPage key={hrefOf(view)} words={view.words ?? ""} filter={view.filter} lawNames={lawNames} onShown={onShown} />}
+        {manifest && !view.show && !view.about && !isHome && <SearchPage key={hrefOf(view)} words={view.words ?? ""} filter={view.filter} order={view.order} lawNames={lawNames} onShown={onShown} />}
         {isHome ? <Collapse isOpen={isSparqlOpen}><div className="py-8">{editor}</div></Collapse> : hasSparqlButton && (
           <section className={`border-t py-4 ${LINE}`}>
             <Button id="sparql-toggle" aria-expanded={isSparqlOpen} onClick={() => setSparqlOpen(!isSparqlOpen)}>

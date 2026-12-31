@@ -3,6 +3,7 @@
 
 import { type Doc, DOCS_PER_FILE, findByRegex, findInDoc, type Hit } from "./doc.ts";
 import { findCandidates, intersect, type SearchMeta } from "./index.ts";
+import { sortArticles } from "./order.ts";
 import type { Query } from "./query.ts";
 
 export interface SearchPage {
@@ -31,13 +32,15 @@ const WORDS_LIMIT = 10 * HITS_PER_PAGE;
 /** Without any hit, look further before giving up: a long phrase of common words has many false candidates */
 const EMPTY_LIMIT = 10 * WORDS_LIMIT;
 
-/** Numbers of the articles worth reading, best first. Only those of `laws`, if given. */
-export async function candidatesFor(query: Query, source: Source, laws?: Set<string>): Promise<Uint32Array> {
-  if (!laws) return candidatesIn(query, source);
+/** Numbers of the articles worth reading, best first. Only those of `laws`, if given, and by law in the order of `inOrder`. */
+export async function candidatesFor(query: Query, source: Source, laws?: Set<string>, inOrder?: string[]): Promise<Uint32Array> {
+  if (!laws && !inOrder) return candidatesIn(query, source);
   const [all, byLaw] = await Promise.all([candidatesIn(query, source), source.loadLaws()]);
+  const sorted = inOrder ? sortArticles(all, inOrder, byLaw, source.meta.docs) : all;
+  if (!laws) return sorted;
   const isWanted = new Uint8Array(source.meta.docs);
   for (const law of laws) for (const id of byLaw[law] ?? []) isWanted[id] = 1;
-  return all.filter((id) => isWanted[id]);
+  return sorted.filter((id) => isWanted[id]);
 }
 
 async function candidatesIn(query: Query, { meta, loadShard, loadLaws }: Source): Promise<Uint32Array> {

@@ -3,6 +3,7 @@
 
 // The page of an article, a chapter or a law
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type AbsentLaw, STATUSES } from "../law/absent.ts";
 import { BASE } from "../law/vocab.ts";
 import type { Mark } from "../law/layout.ts";
 import type { InlineRef, Part, Provision, TocEntry } from "./engine.ts";
@@ -39,7 +40,41 @@ const METADATA: Record<string, string> = {
 /** Laws with more entries than this start with their chapters closed */
 const OPEN_ENTRIES = 200;
 
-export function ProvisionPage({ iri, onShown }: { iri: string; onShown(): void }) {
+export function ProvisionPage(props: { iri: string; onShown(): void }) {
+  const absent = useSite().manifest.absent?.[lawIdOf(props.iri) ?? ""];
+  return absent ? <AbsentPage key={props.iri} {...props} law={absent} /> : <HeldPage {...props} />;
+}
+
+/** A law that is not in force: what became of it, or when it will be */
+function AbsentPage({ iri, law, onShown }: { iri: string; law: AbsentLaw; onShown(): void }) {
+  const { manifest } = useSite();
+  useLayoutEffect(onShown, []);
+  const { status, date, by, remains } = law;
+  const facts: [string, ReactNode][] = [
+    ["状態", <span className="font-semibold">{STATUSES[status]}</span>],
+    [status === "UnEnforced" ? "施行予定日" : "廃止日", date && dateOf(date)],
+    ["廃止した法令", by && <>{manifest.laws[by.id] ? <IriLink iri={`${BASE}law/${by.id}`} className={LINK}>{by.title || by.num}</IriLink> : by.title || by.num}{by.title && <span className={`block ${MUTED}`}>{by.num}</span>}</>],
+    ["廃止後の効力", remains && "あり"],
+    ["法令番号", law.num],
+    ["法令ID", lawIdOf(iri)],
+    ["公布日", law.promulgated && dateOf(law.promulgated)],
+    ["略称", law.abbrevs?.join("、")],
+  ];
+  return (
+    <div className="animate-enter mx-auto max-w-3xl space-y-6 py-8">
+      <div className="space-y-2">
+        <h1 className="text-2xl font-semibold text-balance">{law.title}</h1>
+        <p className={MUTED}>現行法令ではないため、本文は未収録</p>
+        <SourceLinks iri={`${BASE}law/${lawIdOf(iri)}`} />
+      </div>
+      <dl id="fate" className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-1 text-sm">
+        {facts.map(([name, value]) => value && <div key={name} className="contents"><dt className={MUTED}>{name}</dt><dd className="wrap-anywhere">{value}</dd></div>)}
+      </dl>
+    </div>
+  );
+}
+
+function HeldPage({ iri, onShown }: { iri: string; onShown(): void }) {
   const { manifest, nameOf } = useSite();
   const lawId = lawIdOf(iri) ?? "";
   const { value: p, error, isLoading } = useAnswer({ type: "provision", iri });

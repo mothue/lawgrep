@@ -3,6 +3,7 @@
 
 import type { Manifest } from "../law/manifest.ts";
 import type { Filter } from "../law/search/filter.ts";
+import type { Order } from "../law/search/order.ts";
 import type { SearchPage } from "../law/search/page.ts";
 import type { Citation } from "../law/cited.ts";
 import type { Preview, Provision, Table, TocEntry } from "./engine.ts";
@@ -19,7 +20,7 @@ export type Request =
   | { type: "toc"; lawId: string }
   | { type: "incoming"; iri: string }
   | { type: "preview"; iri: string }
-  | { type: "search"; words: string; filter?: Filter; from: number }
+  | { type: "search"; words: string; filter?: Filter; order?: Order; from: number }
   /** Some words from any article, and its law */
   | { type: "sample" };
 

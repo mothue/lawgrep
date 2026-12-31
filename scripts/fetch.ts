@@ -9,6 +9,7 @@
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 import { log, spin } from "../src/core/log.ts";
+import { type AbsentLaw, fateOf } from "../src/law/absent.ts";
 import { EGov } from "../src/law/egov.ts";
 import { CACHE } from "../src/law/cache.ts";
 import { FORMER, FORMER_LIST, formerNamesIn } from "../src/law/former.ts";
@@ -173,6 +174,12 @@ async function isFresh(path: string) {
   return (await file.exists()) && Date.now() - file.lastModified < DAY_MS;
 }
 
+function absentOf({ law_info: law, revision_info: revision }: ListedLaw): AbsentLaw | undefined {
+  const fate = fateOf(revision);
+  const abbrevs = String(revision.abbrev ?? "").split(/[,、，]/).filter(Boolean);
+  return fate && { title: revision.law_title, ...(abbrevs.length && { abbrevs }), num: law.law_num, promulgated: String(law.promulgation_date ?? ""), ...fate };
+}
+
 async function fetchIndex(): Promise<ListedLaw[]> {
   const laws: ListedLaw[] = [];
   let total = Infinity;
@@ -189,6 +196,7 @@ async function fetchIndex(): Promise<ListedLaw[]> {
     id: l.law_info.law_id,
     num: l.law_info.law_num,
     title: l.revision_info.law_title,
+    absent: absentOf(l),
   }));
   await Bun.write(INDEX, JSON.stringify(index));
   log("DONE", "scripts::fetch", `${INDEX}: ${index.length} laws`);

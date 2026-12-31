@@ -17,6 +17,8 @@ export interface LawNames {
   num?: string;
   /** YYYY-MM-DD */
   promulgated?: string;
+  /** We have no text of it, so others with a similar name come first */
+  isAbsent?: boolean;
 }
 
 const D = "(?:[0-9]+|[一二三四五六七八九十百千]+)";
@@ -44,6 +46,9 @@ export function parseDate(input: string): string | undefined {
 
 /** A law number in full. Its end is no item of a provision, and a number that is nearly the same is another law. */
 const LAW_NUMBER = new RegExp(`^(?:${Object.keys(ERAS).join("|")})${COUNT}年[^第号]+第${COUNT}号(?:の${COUNT})?$`);
+
+/** Whether the text names just one law, by its number or its ID in full */
+export const isLawKey = (s: string) => LAW_NUMBER.test(normalize(s)) || /^\d{3}[0-9A-Z]{12}$/i.test(normalize(s));
 
 /** The same for 昭和三十六年郵政省令第四十号 and 昭和36年郵政省令第40号 */
 const numberKeys = new Map<string, string>();
@@ -141,9 +146,9 @@ export function rankLaws(input: string, laws: LawNames[], maxTier = 3): string[]
   if (numbered.length) return numbered;
   if (LAW_NUMBER.test(query)) maxTier = Math.min(maxTier, 2);
   const found: { id: string; fit: Fit }[] = [];
-  for (const { id, names, former } of laws) {
+  for (const { id, names, former, isAbsent } of laws) {
     const fit = bestFit(query, names, maxTier) ?? (former && bestFit(query, former, Math.min(maxTier, 2)));
-    if (fit) found.push({ id, fit: names.includes(fit.name) ? fit : { ...fit, tier: fit.tier + 0.5 } });
+    if (fit) found.push({ id, fit: { ...fit, tier: fit.tier + (names.includes(fit.name) ? 0 : 0.5) + (isAbsent && fit.tier ? 4 : 0) } });
   }
   return found.sort((a, b) => a.fit.tier - b.fit.tier || a.fit.length - b.fit.length).map((f) => f.id);
 }
@@ -186,7 +191,11 @@ function matchTier(query: string, name: string): number | undefined {
   return 3;
 }
 
-export const lawNamesOf = ({ laws, cited }: Pick<Manifest, "laws" | "cited">): LawNames[] => [
+/** What to call a law, held or not */
+export const nameOfLaw = ({ laws, cited, absent }: Manifest, id: string): string | undefined => laws[id]?.short ?? absent?.[id]?.title ?? cited[id];
+
+export const lawNamesOf = ({ laws, cited, absent = {} }: Pick<Manifest, "laws" | "cited" | "absent">): LawNames[] => [
   ...Object.entries(laws).map(([id, { names, former, num, promulgated }]) => ({ id, names, former, num, promulgated })),
-  ...Object.entries(cited).map(([id, title]) => ({ id, names: [title] })),
+  ...Object.entries(cited).flatMap(([id, title]) => (absent[id] ? [] : [{ id, names: [title] }])),
+  ...Object.entries(absent).map(([id, { title, abbrevs = [], num, promulgated }]) => ({ id, names: [title, ...abbrevs], num, promulgated, isAbsent: true })),
 ];

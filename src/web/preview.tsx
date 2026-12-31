@@ -4,6 +4,7 @@
 // Shows the text of an article while the pointer or keyboard focus is on a link to it
 import { type FocusEvent, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Preview } from "./engine.ts";
+import { STATUSES } from "../law/absent.ts";
 import { lawIdOf } from "../law/label.ts";
 import { IriLink, LINE, reader, useSite } from "./ui.tsx";
 
@@ -145,11 +146,12 @@ export function PreviewArea({ children }: { children: ReactNode }) {
 
 function PreviewText({ shown: { targets, found, dated } }: { shown: Shown }) {
   const { nameOf, manifest } = useSite();
-  const isHeld = Boolean(manifest.laws[lawIdOf(targets[0]!) ?? ""]);
+  const id = lawIdOf(targets[0]!) ?? "";
+  const absent = manifest.absent?.[id];
   return (
     <div className="max-h-[min(24rem,calc(100dvh-1rem))] overflow-y-auto overscroll-contain rounded-2xl border border-neutral-200 bg-white px-5 py-4 text-sm shadow-xl dark:border-neutral-600 dark:bg-neutral-800">
       <strong><IriLink iri={targets[0]!} hasPreview={false} className="underline-offset-4 hover:underline">{nameOf(targets[0]!)}</IriLink>{targets.length > 1 && ` ほか${targets.length - 1}か所`}</strong> {found?.title}
-      <p className="mt-1 whitespace-pre-line">{found?.text ?? (isHeld ? "現行法令に該当する条文なし" : "本文は未収録")}</p>
+      <p className="mt-1 whitespace-pre-line">{found?.text ?? (manifest.laws[id] ? "現行法令に該当する条文なし" : absent ? `${STATUSES[absent.status]}の法令（本文は未収録）` : "本文は未収録")}</p>
       {dated && <p className={`mt-3 border-t pt-3 font-semibold ${LINE}`}>注意：{WARNINGS[dated]}</p>}
     </div>
   );

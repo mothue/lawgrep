@@ -11,7 +11,8 @@ import type { Preview } from "./engine.ts";
 import { Lens, useTyping } from "./bencho/seek.tsx";
 import { label } from "../law/label.ts";
 import { PROMPT, Hint } from "./hint.tsx";
-import { formerNameFor, isLawId, type LawNames, locate, rankLaws, splitScope, withScope } from "../law/locate.ts";
+import { formerNameFor, isLawId, type LawNames, locate, nameOfLaw, rankLaws, splitScope, withScope } from "../law/locate.ts";
+import { STATUSES } from "../law/absent.ts";
 import { type Filter, lawsWithin } from "../law/search/filter.ts";
 import { FilterFields } from "./filter.tsx";
 import { Button, Collapse } from "./motion.tsx";
@@ -163,7 +164,7 @@ function useSuggestions(typed: string, isOpen: boolean, lawNames: LawNames[], ma
   const within = useMemo(() => manifest && lawsWithin(filter, manifest.laws), [filterKey, manifest]);
   const scope = splitScope(text, lawNames);
   const regex = isRegex(scope.words);
-  const lawName = (id: string) => manifest?.laws[id]?.short ?? manifest?.cited[id];
+  const lawName = (id: string) => manifest && nameOfLaw(manifest, id);
   const place = useMemo(() => {
     const at = manifest && text ? locate(text, lawNames, currentLaw) : "words";
     return typeof at === "object" && /\/(?:art|para|suppl)\//.test(at.iri) ? at.iri : undefined;
@@ -193,10 +194,11 @@ function useSuggestions(typed: string, isOpen: boolean, lawNames: LawNames[], ma
     const former = manifest.laws[id] && formerNameFor(text, manifest.laws[id]);
     return former && `旧法令名：${former}`;
   };
+  const statusOf = (id: string) => manifest.absent?.[id] && STATUSES[manifest.absent[id].status];
   const out: Suggestion[] = [];
   // Until the answer for these letters is there, the ones for the letters before stand in
   if (place && answer.preview?.iri === place) out.push({ view: { show: place }, text: label(place, lawName), note: bare(answer.preview.title) || answer.preview.text, kind: "条文" });
-  for (const id of laws) out.push({ view: { show: `${BASE}law/${id}` }, text: lawName(id) ?? id, note: isLawId(text) ? id : formerNote(id) ?? (/年/.test(text) ? manifest.laws[id]?.num : undefined), kind: "法令" });
+  for (const id of laws) out.push({ view: { show: `${BASE}law/${id}` }, text: lawName(id) ?? id, note: statusOf(id) ?? (isLawId(text) ? id : formerNote(id) ?? (/年/.test(text) ? manifest.laws[id]?.num : undefined)), kind: "法令" });
   if (canSearch && answer.hits) {
     for (const h of answer.hits.slice(0, HITS)) {
       out.push({ view: { show: h.article }, text: label(h.article, lawName), note: `${bare(h.caption)} ${h.snippet.before}${h.snippet.match}${h.snippet.after}`.trim(), kind: "条文" });

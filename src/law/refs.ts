@@ -7,10 +7,14 @@
 // Policy: a wrong link is worse than a missing one. Anything not certain is returned
 // without targets and with a reason, never guessed.
 
+import type { AbsentLaw } from "./absent.ts";
+
 export interface LawEntry {
   id: string;
   num: string;
   title: string;
+  /** Only for laws that are not in force */
+  absent?: AbsentLaw;
 }
 
 /** Where a piece of text sits. `scope` is the IRI that article paths hang from. */

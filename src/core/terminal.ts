@@ -4,7 +4,7 @@
 // Searches from the terminal
 import { styleText } from "node:util";
 import { label, labelInArticle } from "../law/label.ts";
-import { findLaws, lawNamesOf, splitScope } from "../law/locate.ts";
+import { findLaws, lawNamesOf, nameOfLaw, splitScope } from "../law/locate.ts";
 import { candidatesFor, readPage, type SearchPage, type Source } from "../law/search/page.ts";
 import { isRegex, parseQuery } from "../law/search/query.ts";
 import { readJson, readManifest, unzip } from "../law/store.ts";
@@ -25,7 +25,7 @@ export async function searchTitles(words: string, limit: number) {
   const manifest = await readManifest();
   const found = findLaws(words, isRegex(words) ? queryOf(words) : undefined, lawNamesOf(manifest));
   for (const id of found.slice(0, limit)) {
-    const [title, ...others] = manifest.laws[id]?.names ?? [manifest.cited[id]!];
+    const [title, ...others] = manifest.laws[id]?.names ?? [nameOfLaw(manifest, id)!];
     console.log(`${styleText("bold", title!)} ${styleText("dim", [id, ...others].join("  "))}`);
   }
   console.log(found.length > limit ? `Showing ${limit} of ${found.length} laws` : countOf(found.length, "law"));

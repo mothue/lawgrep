@@ -10,6 +10,7 @@ import init, { Store } from "oxigraph/web.js";
 import { clauseOf, type Doc, DOCS_PER_FILE } from "../law/search/doc.ts";
 import { type CitationRow, incomingOf } from "../law/cited.ts";
 import { type Filter, lawsWithin } from "../law/search/filter.ts";
+import { type Order, sortLaws } from "../law/search/order.ts";
 import { candidatesFor, readPage, type SearchPage, type Source } from "../law/search/page.ts";
 import { parseQuery, type Query } from "../law/search/query.ts";
 import { compareIris, getPreview, getProvision, getToc, lawsIn, runQuery } from "./engine.ts";
@@ -118,7 +119,7 @@ function loadLawDocs() {
 }
 
 let lastSearch: { key: string; query: Query; ids: Uint32Array } | undefined;
-async function search(words: string, filter: Filter | undefined, from: number): Promise<SearchPage> {
+async function search(words: string, filter: Filter | undefined, order: Order | undefined, from: number): Promise<SearchPage> {
   let last = 0;
   const source: Source = {
     meta: manifest.search,
@@ -131,11 +132,13 @@ async function search(words: string, filter: Filter | undefined, from: number): 
       post({ type: "progress", text: `${total.toLocaleString()}条のうち${read.toLocaleString()}条を確認…` });
     },
   };
-  const key = JSON.stringify([words, filter]);
+  const key = JSON.stringify([words, filter, order]);
   if (lastSearch?.key !== key) {
     const scope = splitScope(words, lawNamesOf(manifest));
     const query = parseQuery(scope.words, scope.law);
-    lastSearch = { key, query, ids: await candidatesFor(query, source, lawsWithin(filter, manifest.laws)) };
+    // An expression reads whole files of articles, which hold neighbours in the usual order only
+    const inOrder = order && query.type === "words" ? sortLaws(Object.keys(manifest.laws), order, manifest.laws) : undefined;
+    lastSearch = { key, query, ids: await candidatesFor(query, source, lawsWithin(filter, manifest.laws), inOrder) };
   }
   return readPage(lastSearch.ids, lastSearch.query, from, source);
 }
@@ -158,7 +161,7 @@ async function answer(req: Request) {
     return manifest;
   }
   if (req.type === "sample") return sample();
-  if (req.type === "search") return search(req.words, req.filter, req.from);
+  if (req.type === "search") return search(req.words, req.filter, req.order, req.from);
   if (req.type === "incoming") return incoming(req.iri);
   await engine();
   if (req.type === "preview" || req.type === "provision") {

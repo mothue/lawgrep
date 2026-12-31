@@ -7,6 +7,7 @@ import type { Snippet } from "../law/search/doc.ts";
 import { hrefOf, type View } from "./address.ts";
 import { Cancelled, Client } from "./client.ts";
 import { label } from "../law/label.ts";
+import { nameOfLaw } from "../law/locate.ts";
 import { Button } from "./motion.tsx";
 import type { Manifest } from "../law/manifest.ts";
 import type { Answers, Request } from "./protocol.ts";
@@ -52,12 +53,11 @@ interface Site {
 export const SiteContext = createContext<Site | undefined>(undefined);
 export function useSite() {
   const site = use(SiteContext)!;
-  const { laws, cited } = site.manifest;
-  const lawName = (id: string) => laws[id]?.short ?? cited[id];
+  const lawName = (id: string) => nameOfLaw(site.manifest, id);
   return {
     ...site,
     lawName,
-    namesOf: (id: string) => laws[id]?.names ?? (cited[id] ? [cited[id]] : []),
+    namesOf: (id: string) => site.manifest.laws[id]?.names ?? [lawName(id) ?? []].flat(),
     nameOf: (iri: string) => label(iri, lawName),
   };
 }

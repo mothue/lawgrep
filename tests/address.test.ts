@@ -9,6 +9,7 @@ test("views survive the trip to a URL and back", () => {
   const views: View[] = [
     { words: "損害 賠償", filter: { kinds: ["member", "order"], since: 2000, until: 2010 } },
     { filter: { kinds: ["edict"] } },
+    { words: "損害賠償", order: "kana" },
     { about: true },
     { show: "https://example.com/law/1", history: "all" },
   ];
@@ -44,6 +45,7 @@ test("a URL pasted into the search box opens its view", () => {
 test("ignores filters in the URL that make no sense", () => {
   expect(viewOf("#s=a&kind=nothing&since=abc").filter).toBeUndefined();
   expect(viewOf("#s=a&kind=rule,nothing").filter?.kinds).toEqual(["rule"]);
+  expect(viewOf("#s=a&order=nothing").order).toBeUndefined();
 });
 
 test("describes a filter in words", () => {

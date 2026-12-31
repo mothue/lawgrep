@@ -5,11 +5,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Hit } from "../law/search/doc.ts";
 import type { SearchPage as Page } from "../law/search/page.ts";
+import { type Order, ORDERS, sortLaws } from "../law/search/order.ts";
 import { parseQuery, type Query } from "../law/search/query.ts";
 import { BASE } from "../law/vocab.ts";
 import { Cancelled } from "./client.ts";
 import { dateOf, labelInArticle, secondsOf } from "../law/label.ts";
-import { findLaws, formerNameFor, type LawNames, parseDate, splitScope } from "../law/locate.ts";
+import { STATUSES } from "../law/absent.ts";
+import { findLaws, formerNameFor, isLawKey, type LawNames, parseDate, splitScope } from "../law/locate.ts";
 import { describe, type Filter, isEmpty, lawsWithin } from "../law/search/filter.ts";
 import { FilterFields } from "./filter.tsx";
 import { Button, Collapse } from "./motion.tsx";
@@ -26,8 +28,8 @@ function parse(words: string, law?: string): { query?: Query; problem?: string }
   }
 }
 
-export function SearchPage({ words, filter, lawNames, onShown }: { /** Empty to list the laws that fit the filter */ words: string; filter?: Filter; lawNames: LawNames[]; onShown(): void }) {
-  const { lawName, manifest } = useSite();
+export function SearchPage({ words, filter, order, lawNames, onShown }: { /** Empty to list the laws that fit the filter */ words: string; filter?: Filter; order?: Order; lawNames: LawNames[]; onShown(): void }) {
+  const { lawName, manifest, open } = useSite();
   const within = useMemo(() => lawsWithin(filter, manifest.laws), []);
   const scope = useMemo(() => splitScope(words, lawNames), [words, lawNames]);
   const { query, problem } = useMemo((): ReturnType<typeof parse> => (words ? parse(scope.words, scope.law) : {}), [scope]);
@@ -46,7 +48,7 @@ export function SearchPage({ words, filter, lawNames, onShown }: { /** Empty to 
     const start = performance.now();
     isAsking.current = true;
     setLoading(true);
-    client.ask({ type: "search", words, filter, from })
+    client.ask({ type: "search", words, filter, order, from })
       .then((page) => isCurrent && setPages((all) => [...all, page]), (e) => isCurrent && setError(e instanceof Cancelled ? "中止" : (e as Error).message))
       .finally(() => {
         if (!isCurrent) return;
@@ -65,15 +67,24 @@ export function SearchPage({ words, filter, lawNames, onShown }: { /** Empty to 
   }, [pages.length]);
 
   const laws = useMemo(() => {
-    if (!words) return [...(within ?? [])].sort((a, b) => manifest.laws[b]!.promulgated.localeCompare(manifest.laws[a]!.promulgated));
+    if (!words) return sortLaws(within ?? [], order ?? "new", manifest.laws);
     const found = scope.law ? [] : findLaws(words, query, lawNames);
-    return within ? found.filter((id) => within.has(id)) : found;
+    const wanted = within ? found.filter((id) => within.has(id)) : found;
+    // Those not in force have no reading to sort by, and stay at the end
+    return order ? [...sortLaws(wanted.filter((id) => manifest.laws[id]), order, manifest.laws), ...wanted.filter((id) => !manifest.laws[id])] : wanted;
   }, [scope]);
-  const formerNote = (id: string) => {
+  const noteOf = (id: string) => {
+    const absent = manifest.absent?.[id];
+    if (absent) return STATUSES[absent.status];
+    const law = manifest.laws[id];
+    // It stands where the reading of its full name belongs, which the short one does not show
+    if (order === "kana" && law && law.short !== law.names[0]) return law.names[0];
+    if (!words) return law?.num;
     const former = !isRegex && manifest.laws[id] && formerNameFor(words, manifest.laws[id]);
     return former && `旧法令名：${former}`;
   };
   const date = parseDate(words);
+  const isUnknown = isLawKey(words) && !findLaws(words, query, lawNames).length;
   const [lawCount, setLawCount] = useState(words ? FIRST_LAWS : MORE_LAWS);
   const shownLaws = laws.slice(0, lawCount);
   const hits = pages.flatMap((p) => p.hits);
@@ -81,29 +92,40 @@ export function SearchPage({ words, filter, lawNames, onShown }: { /** Empty to 
   const count = hits.length.toLocaleString();
   const total = last?.next === undefined ? `${count}条` : isRegex ? `${count}条以上` : `約${last.candidates.toLocaleString()}条`;
   const status = error ?? (isLoading ? <Loading>検索中… {isRegex && progress}</Loading>
-    : hits.length ? `${total}（よく参照される順）・${secondsOf(ms)}`
-    : last?.next !== undefined ? `よく参照される${last.next.toLocaleString()}条には該当なし・続きは「さらに表示」（${secondsOf(ms)}）` : `該当なし（${secondsOf(ms)}）`);
+    : hits.length ? `${total}（${order && !isRegex ? ORDERS[order] : "よく参照される順"}）・${secondsOf(ms)}`
+    : last?.next !== undefined ? `${order && !isRegex ? "はじめの" : "よく参照される"}${last.next.toLocaleString()}条には該当なし・続きは「さらに表示」（${secondsOf(ms)}）` : `該当なし（${secondsOf(ms)}）`);
   return (
     <div className="mx-auto max-w-3xl space-y-6 py-8">
       <div>
         <h1 className="text-xl font-semibold">{!words ? "法令一覧" : <>{isRegex ? <>正規表現 <code className="font-mono">{scope.words}</code> </> : `「${scope.words}」`}の検索結果</>}</h1>
         {scope.law && (
           <p id="search-scope" className="mt-1 text-sm">
-            <span className="mr-3">検索範囲：{lawName(scope.law) ?? scope.law}</span><ViewLink view={{ words: scope.words, filter }}>{filter ? "他の法令も検索" : "すべての法令を検索"}</ViewLink>
+            <span className="mr-3">検索範囲：{lawName(scope.law) ?? scope.law}</span><ViewLink view={{ words: scope.words, filter, order }}>{filter ? "他の法令も検索" : "すべての法令を検索"}</ViewLink>
           </p>
         )}
         {filter && (
           <p id="search-filter" className="mt-1 text-sm">
-            <span className="mr-3">絞り込み：{describe(filter)}</span>{words && <ViewLink view={{ words }}>絞り込みを解除</ViewLink>}
+            <span className="mr-3">絞り込み：{describe(filter)}</span>{words && <ViewLink view={{ words, order }}>絞り込みを解除</ViewLink>}
           </p>
         )}
-        <Narrow words={words} filter={filter} />
+        <Narrow words={words} filter={filter} order={order} />
+        {!scope.law && !date && (laws.length > 1 || hits.length > 1 || order) && (
+          <label className="mt-3 flex items-center gap-3 text-sm">
+            <span className={MUTED}>並び順</span>
+            <select id="order" value={order ?? (words ? "" : "new")} onChange={(e) => open({ words, filter, order: (e.target.value || undefined) as Order | undefined })}
+              className="cursor-pointer rounded-full border border-neutral-300 bg-white px-3 py-1.5 transition-colors hover:border-neutral-900 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-neutral-400">
+              {words && <option value="">おすすめ順</option>}
+              {Object.entries(ORDERS).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+            </select>
+          </label>
+        )}
+        {isUnknown && <p id="unknown" className="mt-4 text-sm">この番号の法令は収録なし。廃止された古い法令は<a href="https://hourei.ndl.go.jp/simple" target="_blank" rel="noreferrer" className={LINK}>日本法令索引</a>（国立国会図書館）に収録の可能性あり</p>}
       </div>
       {!words && !laws.length && <p className={MUTED}>該当なし</p>}
       {laws.length > 0 && (
         <section className="animate-enter">
-          <h2 className="mb-1 font-semibold">{date ? `${dateOf(date)}公布の法令` : "法令"}{!words && <span className={`ml-2 text-sm font-normal ${MUTED}`}>{laws.length.toLocaleString()}件（公布の新しい順）</span>}</h2>
-          <ul id="law-hits" className="space-y-1">{shownLaws.map((id) => <li key={id}><IriLink iri={`${BASE}law/${id}`} /><span className={`ml-2 text-sm ${MUTED}`}>{words ? formerNote(id) : manifest.laws[id]!.num}</span></li>)}</ul>
+          <h2 className="mb-1 font-semibold">{date ? `${dateOf(date)}公布の法令` : "法令"}{!words && <span className={`ml-2 text-sm font-normal ${MUTED}`}>{laws.length.toLocaleString()}件</span>}</h2>
+          <ul id="law-hits" className="space-y-1">{shownLaws.map((id) => <li key={id}><IriLink iri={`${BASE}law/${id}`} /><span className={`ml-2 text-sm ${MUTED}`}>{noteOf(id)}</span></li>)}</ul>
           {shownLaws.length < laws.length && <Button className="mt-2" onClick={() => setLawCount(lawCount + MORE_LAWS)}>さらに表示（残り{(laws.length - lawCount).toLocaleString()}法令）</Button>}
         </section>
       )}
@@ -123,14 +145,14 @@ export function SearchPage({ words, filter, lawNames, onShown }: { /** Empty to 
 }
 
 /** Changes what the search is narrowed to */
-function Narrow({ words, filter }: { words: string; filter?: Filter }) {
+function Narrow({ words, filter, order }: { words: string; filter?: Filter; order?: Order }) {
   const { open } = useSite();
   const [draft, setDraft] = useState(filter ?? {});
   const [isOpen, setOpen] = useState(false);
   return (
     <form className="mt-3" onSubmit={(e) => {
       e.preventDefault();
-      if (words || !isEmpty(draft)) open({ words, filter: isEmpty(draft) ? undefined : draft });
+      if (words || !isEmpty(draft)) open({ words, filter: isEmpty(draft) ? undefined : draft, order });
     }}>
       <Button id="detail-toggle" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>詳細検索</Button>
       <div className="-mx-4"><Collapse isOpen={isOpen}>
