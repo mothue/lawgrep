@@ -268,6 +268,7 @@ test("finds laws by number and by date of promulgation", () => {
   expect(locate("昭和36年郵政省令第40号", laws)).toEqual({ iri });
   expect(locate("昭和三十六年郵政省令第四十号第三条", laws)).toEqual({ iri: `${iri}/art/3` });
   expect(locate("1961年12月26日", laws)).toBe("words");
+  expect(locate("昭和三十六年郵政省令第四十号第二項第三号", laws)).toEqual({ iri: `${iri}/para/2/item/3` });
   expect(rankLaws("1961年12月26日", laws)).toEqual(["a1", "b2"]);
   expect(rankLaws("1961年12月27日", laws)).toEqual([]);
 });
@@ -277,4 +278,14 @@ test("what cites a law as a whole is kept apart from what cites its articles", (
   const from = (iri: string) => incomingOf(some, iri, compareIris).map((c) => c.from.slice(`${BASE}law/1`.length));
   expect(from(`${BASE}law/9`)).toEqual(["/art/2"]);
   expect(from(`${BASE}law/9/art/1`)).toEqual(["/art/3", "/art/10"]);
+});
+
+test("the number of a law that is not here leads to a search, not to a law with a similar number", () => {
+  const laws = [{ id: "141M10000008013", names: ["明治四十一年内務省令第十三号（水害予防組合法ニ依ル予算調製ノ式六号）"], num: "明治四十一年内務省令第十三号" }];
+  for (const input of ["明治四十一年内務省令第十六号", "明治41年内務省令第16号"]) {
+    expect(locate(input, laws)).toBe("words");
+    expect(rankLaws(input, laws)).toEqual([]);
+    expect(locate(`${input}第3条`, laws)).toBe("unknown");
+  }
+  expect(locate("明治41年内務省令第13号", laws)).toEqual({ iri: `${BASE}law/141M10000008013` });
 });

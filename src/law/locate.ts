@@ -42,6 +42,9 @@ export function parseDate(input: string): string | undefined {
   return [y, countOf(month), countOf(day)].map((n) => String(n).padStart(2, "0")).join("-");
 }
 
+/** A law number in full. Its end is no item of a provision, and a number that is nearly the same is another law. */
+const LAW_NUMBER = new RegExp(`^(?:${Object.keys(ERAS).join("|")})${COUNT}年[^第号]+第${COUNT}号(?:の${COUNT})?$`);
+
 /** The same for 昭和三十六年郵政省令第四十号 and 昭和36年郵政省令第40号 */
 const numberKeys = new Map<string, string>();
 function numberKey(num: string) {
@@ -81,6 +84,7 @@ export function locate(input: string, laws: LawNames[], currentLaw?: string): { 
   if (parseDate(input)) return "words"; // laws of that day, to choose from
   const numbered = lawsByNumber(input, laws);
   if (numbered.length) return numbered.length === 1 ? { iri: `${BASE}law/${numbered[0]}` } : "words";
+  if (LAW_NUMBER.test(normalize(input))) return "words"; // a law we do not have, but others may name it
   const g = LOCATION.exec(normalize(input))!.groups!;
   // The digits at the end of an ID are no article
   const hasPlace = !isLawId(input) && (g.suppl || g.art || g.para || g.item);
@@ -135,6 +139,7 @@ export function rankLaws(input: string, laws: LawNames[], maxTier = 3): string[]
   if (date) return laws.filter((l) => l.promulgated === date).map((l) => l.id);
   const numbered = lawsByNumber(input, laws);
   if (numbered.length) return numbered;
+  if (LAW_NUMBER.test(query)) maxTier = Math.min(maxTier, 2);
   const found: { id: string; fit: Fit }[] = [];
   for (const { id, names, former } of laws) {
     const fit = bestFit(query, names, maxTier) ?? (former && bestFit(query, former, Math.min(maxTier, 2)));
