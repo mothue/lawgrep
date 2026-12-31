@@ -19,6 +19,10 @@ export interface Settings {
   order?: Order;
   /** A light runs over what a search found */
   light: boolean;
+  /** The law of the day on the first page */
+  daily: boolean;
+  /** A law promulgated on this day of an earlier year, there as well */
+  anniversary: boolean;
 }
 
 /** Other sites can share this storage, as it belongs to all of mothue.github.io. index.html brings older names over. */
@@ -32,6 +36,8 @@ export function settingsIn(get: (name: string) => string | null): Settings {
     ruby: get("ruby") !== "off",
     order: isOrder(order) ? order : undefined,
     light: get("light") !== "off",
+    daily: get("daily") === "on",
+    anniversary: get("anniversary") === "on",
   };
 }
 

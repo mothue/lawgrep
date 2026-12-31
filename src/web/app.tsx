@@ -10,7 +10,8 @@ import { createRoot } from "react-dom/client";
 import { BASE } from "../law/vocab.ts";
 import { AboutPage, EGOV, LICENSE } from "./about.tsx";
 import { type Back, backAfter, hrefOf, isFirstPage, type View, viewInUrl, viewOf } from "./address.ts";
-import { dateOf, label, lawIdOf } from "../law/label.ts";
+import { label, lawIdOf } from "../law/label.ts";
+import { DailyLaws } from "./daily.tsx";
 import type { Snippet } from "../law/search/doc.ts";
 import { lawNamesOf, locate, nameOfLaw } from "../law/locate.ts";
 import { showFound } from "./found.ts";
@@ -207,10 +208,10 @@ function App() {
             {/* As wide as the page, and a tall line: a selection that starts outside of the line begins at its wrong end */}
             <h1 className="-my-[0.5em] w-full text-center text-4xl leading-[2] font-semibold tracking-tight sm:text-5xl">{logo}</h1>
             {form}
-            <p id="scope" className={`text-sm ${MUTED}`}>{manifest && scopeOf(manifest)}</p>
             {manifest && manifest.preload.length > 0 && (
               <p className={`flex flex-wrap justify-center gap-x-3 text-sm ${MUTED}`}>収録：{manifest.preload.map((id) => <IriLink key={id} iri={`${BASE}law/${id}`} />)}</p>
             )}
+            {manifest && <DailyLaws />}
           </div>
         )}
         <p role="status" className={failure || notice ? "py-3 text-center font-semibold" : `text-center ${MUTED}`}>{failure || notice || (!manifest && <Loading>{progress}</Loading>)}</p>
@@ -238,9 +239,6 @@ function App() {
   );
   return <SiteContext value={manifest && { manifest, open }}><PreviewArea>{page}</PreviewArea></SiteContext>;
 }
-
-const scopeOf = (m: Manifest) =>
-  `${Object.keys(m.laws).length.toLocaleString()}法令・${dateOf(m.fetchedAt)}取得`;
 
 createRoot(document.getElementById("app")!).render(<App />);
 register();

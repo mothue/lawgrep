@@ -29,7 +29,7 @@ export function SettingsButton({ manifest, className = "" }: { manifest?: Manife
 }
 
 function Fields({ manifest }: { manifest?: Manifest }) {
-  const { size, dim, ruby, order, light } = useSettings();
+  const { size, dim, ruby, order, light, daily, anniversary } = useSettings();
   return (
     <div className="space-y-5 text-sm">
       <Row title="本文の文字の大きさ">
@@ -47,6 +47,10 @@ function Fields({ manifest }: { manifest?: Manifest }) {
       </Row>
       <Row title="検索から開いた条文">
         <Check isOn={light} onChange={(isOn) => change({ light: isOn })}>一致した場所を光らせる</Check>
+      </Row>
+      <Row title="トップページ">
+        <Check id="show-daily" isOn={daily} onChange={(isOn) => change({ daily: isOn })}>今日の法律</Check>
+        <Check id="show-anniversary" isOn={anniversary} onChange={(isOn) => change({ anniversary: isOn })}>今日と同じ月日に公布された法令</Check>
       </Row>
     </div>
   );
